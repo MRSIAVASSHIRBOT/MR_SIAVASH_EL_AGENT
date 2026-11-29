@@ -529,13 +529,15 @@ class MainActivity : Activity() {
         walk(root)
     }
 
-    private fun persistExecutionSession() {
-        runCatching {
+    private fun persistExecutionSession(): Boolean {
+        return runCatching {
             val session = executionSession
             if (session == null) store.clearExecutionSnapshot()
             else store.saveExecutionSnapshot(session.toSnapshot())
-        }.onFailure {
-            setStatus("ذخیرهٔ امن وضعیت طرح ناموفق بود؛ تا رفع مشکل، مرحلهٔ بعدی را اجرا نکنید.")
+            true
+        }.getOrElse {
+            setStatus("ذخیرهٔ امن وضعیت طرح ناموفق بود؛ هیچ اقدام خارجی آغاز نمی‌شود.")
+            false
         }
     }
 
@@ -647,20 +649,20 @@ class MainActivity : Activity() {
             when (step.operation) {
                 AgentOperation.OPEN_APP -> {
                     session.markDispatched(step.id)
-                    persistExecutionSession()
+                    check(persistExecutionSession()) { "Secure execution state could not be saved; action was not launched." }
                     launchAllowlisted(step.target ?: throw IllegalArgumentException("App alias is missing."))
                     setStatus("درخواست بازکردن برنامه به Android سپرده شد؛ پس از بازگشت، نتیجه را بررسی کنید.")
                 }
                 AgentOperation.OPEN_URL -> {
                     val target = step.target ?: throw IllegalArgumentException("HTTPS destination is missing.")
                     session.markDispatched(step.id)
-                    persistExecutionSession()
+                    check(persistExecutionSession()) { "Secure execution state could not be saved; action was not launched." }
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
                     setStatus("نشانی به مرورگر Android سپرده شد؛ پس از بازگشت، نتیجه را بررسی کنید.")
                 }
                 AgentOperation.READ_SELECTED_DOCUMENT -> {
                     session.markWaitingForResource(step.id)
-                    persistExecutionSession()
+                    check(persistExecutionSession()) { "Secure execution state could not be saved; document picker was not opened." }
                     pendingDocumentStepId = step.id
                     setStatus("پس از انتخاب فایل، مجوز منبع بررسی و پیش‌نمایش محلی انجام می‌شود.")
                     startActivityForResult(
