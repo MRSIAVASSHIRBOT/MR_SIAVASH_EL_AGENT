@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from el_agent.actions import APP_ALLOWLIST, capture_screenshot, launch_app
 from el_agent.security import load_token, token_matches
-from el_agent.service import screenshot_dir, task_store, scheduler_loop, hub_heartbeat_loop
+from el_agent.service import screenshot_dir, task_store, scheduler_loop, hub_heartbeat_loop, hub_task_loop
 from el_agent.store import TaskStore
 from el_agent.providers import ProviderError, ProviderRouter
 
@@ -52,12 +52,14 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
     async def lifespan(app: FastAPI):
         worker = asyncio.create_task(scheduler_loop(db))
         hub_worker = asyncio.create_task(hub_heartbeat_loop())
+        task_worker = asyncio.create_task(hub_task_loop())
         try:
             yield
         finally:
             worker.cancel()
             hub_worker.cancel()
-            for task in (worker, hub_worker):
+            task_worker.cancel()
+            for task in (worker, hub_worker, task_worker):
                 try:
                     await task
                 except asyncio.CancelledError:
@@ -95,30 +97,21 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
 
     @app.post("/v1/screenshot",status_code=201)
     async def screenshot(_: None = Depends(auth)):
-        try:
-            return capture_screenshot(output)
-        except RuntimeError as exc:
-            raise HTTPException(status_code=501, detail=str(exc)) from exc
-        except Exception as exc:
-            raise HTTPException(status_code=500, detail="Screenshot capture failed") from exc
+        try: return capture_screenshot(output)
+        except RuntimeError as exc: raise HTTPException(status_code=501,detail=str(exc)) from exc
+        except Exception as exc: raise HTTPException(status_code=500,detail="Screenshot capture failed") from exc
     @app.get("/v1/screenshots/{filename}")
     async def get_screenshot(filename: str, _: None = Depends(auth)):
         if not filename.startswith("screen-") or not filename.endswith(".png") or Path(filename).name != filename:
             raise HTTPException(status_code=404,detail="Screenshot not found")
         target = output / filename
-        if not target.is_file():
-            raise HTTPException(status_code=404, detail="Screenshot not found")
+        if not target.is_file(): raise HTTPException(status_code=404,detail="Screenshot not found")
         return FileResponse(target,media_type="image/png",filename=filename)
     @app.post("/v1/apps/{alias}/launch")
     async def launch(alias: str, _: None = Depends(auth)):
-        try:
-            return launch_app(alias)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=404, detail="Application alias is not allowlisted"
-            ) from exc
-        except RuntimeError as exc:
-            raise HTTPException(status_code=501, detail=str(exc)) from exc
+        try: return launch_app(alias)
+        except ValueError as exc: raise HTTPException(status_code=404,detail="Application alias is not allowlisted") from exc
+        except RuntimeError as exc: raise HTTPException(status_code=501,detail=str(exc)) from exc
     @app.post("/v1/tasks",status_code=201)
     async def create_task(
         payload: ScheduleRequest,
@@ -140,7 +133,6 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
         return {"tasks":db.list_tasks()}
     @app.delete("/v1/tasks/{task_id}")
     async def cancel_task(task_id: UUID, _: None = Depends(auth)):
-        if not db.cancel(str(task_id)):
-            raise HTTPException(status_code=409, detail="Task is not pending or does not exist")
+        if not db.cancel(str(task_id)): raise HTTPException(status_code=409,detail="Task is not pending or does not exist")
         return {"task_id":str(task_id),"status":"cancelled"}
     return app
