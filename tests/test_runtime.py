@@ -104,3 +104,21 @@ def test_runtime_diagnostics_are_authenticated_and_sanitized(tmp_path: Path):
         assert worker["state"] == "starting"
         assert worker["restart_count"] == 0
         assert "last_error_message" not in worker
+
+def test_api_lifespan_starts_and_stops_supervised_workers(tmp_path: Path):
+    app = create_app(
+        token=TOKEN,
+        store=TaskStore(tmp_path / "lifespan.sqlite3"),
+        screenshots=tmp_path / "screenshots",
+    )
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+
+    with TestClient(app) as client:
+        response = client.get("/v1/runtime", headers=headers)
+        assert response.status_code == 200
+        workers = response.json()["workers"]
+        assert set(workers) == {"scheduler", "hub_heartbeat", "hub_tasks"}
+        assert all(worker["state"] == "running" for worker in workers.values())
+
+    stopped = app.state.runtime_monitor.snapshot()
+    assert all(worker["state"] == "stopped" for worker in stopped.values())
