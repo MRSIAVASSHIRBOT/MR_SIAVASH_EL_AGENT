@@ -39,7 +39,7 @@
 - [x] Add regression tests for exception recovery, unexpected worker return, clean shutdown, and diagnostics authorization.
 - [ ] Validate the exact review-branch head with the full CI/security/Android workflow matrix.
 - [ ] Add physical Windows runtime fault/restart acceptance and cross-platform recovery evidence.
-- [ ] Persist Android reviewed-plan execution state with no-replay recovery semantics.
+- [x] Persist Android reviewed-plan execution snapshots in the Keystore-backed AES-GCM store; restore safe pending state and convert dispatched/in-flight actions to `UNKNOWN_OUTCOME` without replay. Regression tests added; exact-head CI and physical process-death acceptance remain pending.
 
 The supervisor is a lifecycle safety net, not proof that an external action succeeded. A worker restart never replays a claimed Hub action; Hub lease expiry remains authoritative for ambiguous remote outcomes.
 
