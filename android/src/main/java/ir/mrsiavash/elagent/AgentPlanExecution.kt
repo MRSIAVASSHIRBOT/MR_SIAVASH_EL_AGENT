@@ -130,8 +130,8 @@ class AgentPlanExecutionSession(
                     "An external action requires explicit owner verification before completion."
                 }
             }
-            PlanStepState.COMPLETED, PlanStepState.FAILED ->
-                throw IllegalStateException("This step is already in a terminal state.")
+            PlanStepState.COMPLETED, PlanStepState.FAILED, PlanStepState.UNKNOWN_OUTCOME ->
+                throw IllegalStateException("This step is already in a terminal or uncertain state.")
         }
         update(stepId, PlanStepState.COMPLETED, detail)
     }
