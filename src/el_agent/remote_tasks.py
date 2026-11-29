@@ -16,7 +16,7 @@ from el_agent.actions import capture_screenshot, launch_app
 from el_agent.hub import (
     HEARTBEAT_REFRESH_WINDOW_SECONDS,
     HubClientError,
-    _refresh_credentials,
+    refresh_credentials_if_needed,
     _request_json,
     load_credentials,
 )
@@ -52,7 +52,7 @@ def _active_credentials() -> dict[str, Any] | None:
 
     expiry = datetime.fromisoformat(str(credentials["access_expires_at"]))
     if expiry <= datetime.now(timezone.utc) + timedelta(seconds=HEARTBEAT_REFRESH_WINDOW_SECONDS):
-        credentials = _refresh_credentials(credentials)
+        credentials = refresh_credentials_if_needed(credentials)
     return credentials
 
 
