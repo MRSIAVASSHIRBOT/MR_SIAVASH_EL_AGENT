@@ -30,6 +30,19 @@
 - [x] Android native companion preview: Kotlin app, Keystore-backed credentials, owner pairing, heartbeat, and allowlisted app launch (Android CI passed; physical-device acceptance pending)
 - [ ] Browser extension with explicit host permissions
 - [ ] Cloud scheduling and online-device coordination
+
+## Monitoring & recovery (L15)
+
+- [x] Supervise the Windows scheduler, Hub heartbeat, and Hub task consumer.
+- [x] Restart unexpectedly exited workers with bounded exponential backoff.
+- [x] Coordinate worker shutdown through an application stop event.
+- [x] Expose authenticated, sanitized runtime worker diagnostics at `GET /v1/runtime`.
+- [x] Add regression tests for exception recovery, unexpected worker return, clean shutdown, and diagnostics authorization.
+- [ ] Validate the exact review-branch head with the full CI/security/Android workflow matrix.
+- [ ] Add physical Windows runtime fault/restart acceptance and cross-platform recovery evidence.
+- [x] Persist Android reviewed-plan execution snapshots in the Keystore-backed AES-GCM store; restore safe pending state and convert dispatched/in-flight actions to `UNKNOWN_OUTCOME` without replay. Regression tests added; exact-head CI and physical process-death acceptance remain pending.
+
+The supervisor is a lifecycle safety net, not proof that an external action succeeded. A worker restart never replays a claimed Hub action; Hub lease expiry remains authoritative for ambiguous remote outcomes.
 ## Voice intelligence
 - [x] Windows push-to-talk: local Vosk speech-to-text, allowlisted intent routing, and local TTS (4/4 CI matrix jobs pass; physical microphone acceptance pending)
 - [ ] Persian Windows speech voice quality and microphone device acceptance

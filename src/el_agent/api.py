@@ -14,6 +14,7 @@ from el_agent.security import load_token, token_matches
 from el_agent.service import screenshot_dir, task_store, scheduler_loop, hub_heartbeat_loop, hub_task_loop
 from el_agent.store import TaskStore
 from el_agent.providers import ProviderError, ProviderRouter
+from el_agent.runtime import RuntimeMonitor, supervise_worker
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -48,23 +49,26 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
     expected = token if token is not None else load_token()
     db = store if store is not None else task_store()
     output = screenshots if screenshots is not None else screenshot_dir()
+    monitor = RuntimeMonitor(("scheduler", "hub_heartbeat", "hub_tasks"))
+    stop_event: asyncio.Event | None = None
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        worker = asyncio.create_task(scheduler_loop(db))
-        hub_worker = asyncio.create_task(hub_heartbeat_loop())
-        task_worker = asyncio.create_task(hub_task_loop())
+        nonlocal stop_event
+        stop_event = asyncio.Event()
+        workers = [
+            asyncio.create_task(supervise_worker("scheduler", lambda: scheduler_loop(db), stop_event, monitor)),
+            asyncio.create_task(supervise_worker("hub_heartbeat", hub_heartbeat_loop, stop_event, monitor)),
+            asyncio.create_task(supervise_worker("hub_tasks", hub_task_loop, stop_event, monitor)),
+        ]
         try:
             yield
         finally:
-            worker.cancel()
-            hub_worker.cancel()
-            task_worker.cancel()
-            for task in (worker, hub_worker, task_worker):
-                try:
-                    await task
-                except asyncio.CancelledError:
-                    pass
+            stop_event.set()
+            await asyncio.gather(*workers, return_exceptions=True)
+
     app = FastAPI(title="MR_SIAVASH_EL_AGENT", version="0.2.0", description="Local Windows companion; loopback-only.")
+    app.state.runtime_monitor = monitor
     app.router.lifespan_context = lifespan
     async def auth(authorization: str | None = Header(default=None)) -> None:
         scheme, _, candidate = (authorization or "").partition(" ")
@@ -73,6 +77,10 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
     @app.get("/health")
     async def health():
         return {"status":"ok","service":"MR_SIAVASH_EL_AGENT","version":"0.2.0"}
+
+    @app.get("/v1/runtime")
+    async def runtime_status(_: None = Depends(auth)):
+        return {"workers": monitor.snapshot()}
     @app.get("/v1/device")
     async def device(_: None = Depends(auth)):
         return {"platform":"windows","mode":"local","remote_access":False,
