@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+from threading import Event
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from el_agent.api import create_app
-from el_agent.runtime import RuntimeMonitor, supervise_worker
+from el_agent.runtime import RuntimeMonitor, run_thread_to_completion, supervise_worker
 from el_agent.store import TaskStore
 
 TOKEN = "runtime-test-token-long-enough-for-auth-123456789"
@@ -122,3 +123,39 @@ def test_api_lifespan_starts_and_stops_supervised_workers(tmp_path: Path):
 
     stopped = app.state.runtime_monitor.snapshot()
     assert all(worker["state"] == "stopped" for worker in stopped.values())
+
+
+def test_supervisor_does_not_report_stopped_until_blocking_worker_thread_finishes():
+    async def scenario():
+        started = Event()
+        release = Event()
+        monitor = RuntimeMonitor(("worker",))
+
+        def blocking_operation():
+            started.set()
+            if not release.wait(timeout=2):
+                raise TimeoutError("test operation was not released")
+
+        async def worker():
+            await run_thread_to_completion(blocking_operation)
+
+        stop = asyncio.Event()
+        supervisor = asyncio.create_task(
+            supervise_worker("worker", worker, stop, monitor)
+        )
+
+        deadline = asyncio.get_running_loop().time() + 1
+        while not started.is_set() and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.005)
+        assert started.is_set()
+
+        stop.set()
+        await asyncio.sleep(0.02)
+        assert not supervisor.done()
+        assert monitor.snapshot()["worker"]["state"] == "running"
+
+        release.set()
+        await asyncio.wait_for(supervisor, timeout=1)
+        assert monitor.snapshot()["worker"]["state"] == "stopped"
+
+    asyncio.run(scenario())
