@@ -74,7 +74,7 @@ def main() -> None:
             token = create_token()
         except FileExistsError:
             print(f"Token already exists at {token_path()}; it was not replaced.", file=sys.stderr)
-            raise SystemExit(2)
+            raise SystemExit(2) from None
         print(f"Token file: {token_path()}\nCopy this token now; it will not be printed again:\n{token}\nKeep it private. Server is loopback-only.")
         return
     if args.command == "device-id":
