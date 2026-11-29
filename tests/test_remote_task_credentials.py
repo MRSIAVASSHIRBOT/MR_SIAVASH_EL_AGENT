@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from el_agent import remote_tasks
+from el_agent import hub, remote_tasks
 
 
 def _credentials():
