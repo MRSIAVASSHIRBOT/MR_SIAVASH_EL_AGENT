@@ -8,7 +8,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 def test_all_external_actions_are_pinned_to_full_commit_shas():
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
         for line_number, line in enumerate(workflow.read_text(encoding="utf-8").splitlines(), 1):
-            if not re.match(r"^\s*-\s*uses:\s*", line):
+            if not re.match(r"^\s*(?:-\s*)?uses:\s*", line):
                 continue
             reference = line.split("uses:", 1)[1].strip().split()[0]
             assert re.fullmatch(r".+@[0-9a-f]{40}", reference), (
@@ -36,7 +36,7 @@ def test_all_checkout_steps_disable_persisted_credentials():
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
         source = workflow.read_text(encoding="utf-8")
         checkout_count = len(
-            re.findall(r"^\s*-\s*uses:\s*actions/checkout@[0-9a-f]{40}\b", source, re.MULTILINE)
+            re.findall(r"^\s*(?:-\s*)?uses:\s*actions/checkout@[0-9a-f]{40}\b", source, re.MULTILINE)
         )
         persisted_credential_settings = len(
             re.findall(r"^\s*persist-credentials:\s*false\s*$", source, re.MULTILINE)
