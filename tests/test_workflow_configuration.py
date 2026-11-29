@@ -1,5 +1,5 @@
-from pathlib import Path
 import re
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -29,4 +29,5 @@ def test_python_ci_runs_dependency_audit_and_lint():
     ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert "pip-audit --skip-editable" in ci
     assert "ruff check src tests" in ci
+    assert 'select = ["E4", "E7", "E9", "F", "B"]' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "persist-credentials: false" in ci
