@@ -22,7 +22,7 @@
 - [x] Owner-initiated single-use device pairing
 - [x] Short-lived scoped credentials, device registry, and revocation
 - [x] Outbound heartbeat and Hub audit correlation
-- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only app.launch consumer; Windows has a bounded task consumer in this review branch; it remains heartbeat-only until the owner separately grants an action scope, and screenshot tasks additionally require owner confirmation.
+- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only app.launch consumer; On main, the Windows Python Hub client remains heartbeat-only; this review branch adds a bounded task consumer that polls only after the owner separately grants an action scope, and screenshot tasks additionally require owner confirmation.
 - [ ] Live Hub Staging round-trip, credential revocation/expiry, and physical-device acceptance
 - [ ] Shared memory through Hub APIs only
 
