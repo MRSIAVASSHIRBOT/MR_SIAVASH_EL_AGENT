@@ -22,8 +22,8 @@
 - [x] Owner-initiated single-use device pairing
 - [x] Short-lived scoped credentials, device registry, and revocation
 - [x] Outbound heartbeat and Hub audit correlation
-- [x] Implement bounded Hub task dispatch with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation (Windows/Android draft consumers; CI passed)
-- [ ] Live Hub Staging round-trip, credential revocation/expiry, and physical-device acceptance
+- [x] Implement bounded Hub task consumers with expiry, idempotency, owner-scoped leases, cancellation boundaries, strict completion contracts, and no-replay handling (Android on main; Windows in review branch with explicit scope gating and Credential Manager support)
+- [ ] Live Hub Staging round-trip, credential revocation/expiry, and physical-device acceptance (release gate; CI is not a substitute)
 - [ ] Shared memory through Hub APIs only
 
 ## Platform expansion
@@ -107,3 +107,8 @@ Execution state is intentionally in-memory only in this increment. Persisted aud
 - [x] Lease, execution-deadline, and no-replay handling for ambiguous outcomes.
 - [x] Unit tests for deadline boundaries and task-policy decisions.
 - [ ] Live Hub Staging round-trip, revocation/expiry, and physical-device acceptance.
+
+
+## Phase inventory audit (2026-11-29)
+
+See [PHASE_AUDIT_L0_L19.md](PHASE_AUDIT_L0_L19.md) for the evidence-based phase-by-phase status, unresolved acceptance gates, and ownership boundaries. L0 is not defined in the supplied phase list and is intentionally left unclassified pending a product decision.
