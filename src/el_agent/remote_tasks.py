@@ -21,6 +21,7 @@ from el_agent.hub import (
     load_credentials,
 )
 from el_agent.service import screenshot_dir
+from el_agent.runtime import run_thread_to_completion
 
 logger = logging.getLogger(__name__)
 POLL_INTERVAL_SECONDS = 2
