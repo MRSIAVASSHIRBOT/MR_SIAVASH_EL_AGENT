@@ -166,7 +166,7 @@ This startup option runs the loopback-only API in the background; it does not en
 The local runtime supervises its scheduler, Hub heartbeat, and Hub task-consumer workers. Unexpected worker exits are restarted with bounded exponential backoff; normal application shutdown stops workers cleanly. Authenticated diagnostics are available at `GET /v1/runtime` using the local bearer token. The response contains only worker state, restart counts, timestamps, and exception class names; exception messages and credentials are never returned.
 
 ```powershell
-$Token = Get-Content "$env:LOCALAPPDATA\\MR_SIAVASH_EL_AGENT\\api-token.txt" -Raw
+$Token = Get-Content "$env:LOCALAPPDATA\\MR_SIAVASH_EL_AGENT\\api.token" -Raw
 Invoke-RestMethod -Uri "http://127.0.0.1:8765/v1/runtime" -Headers @{ Authorization = "Bearer $Token" }
 ```
 
