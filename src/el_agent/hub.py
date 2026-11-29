@@ -78,7 +78,7 @@ def pairing_challenge_payload() -> dict[str, object]:
 def validate_hub_url(value: str) -> str:
     parsed = urlsplit(value.strip())
     try:
-        parsed.port
+        _ = parsed.port
     except ValueError as exc:
         raise ValueError("Hub URL contains an invalid port.") from exc
     if not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
