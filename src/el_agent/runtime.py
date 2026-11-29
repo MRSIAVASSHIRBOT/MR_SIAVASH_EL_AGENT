@@ -5,7 +5,9 @@ import asyncio
 import threading
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeVar
+
+T = TypeVar("T")
 
 WorkerFactory = Callable[[], Awaitable[None]]
 
@@ -113,3 +115,31 @@ async def supervise_worker(
                 raise
     finally:
         monitor.stopped(name)
+
+
+async def run_thread_to_completion(function: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+    """Run blocking work without letting task cancellation detach its thread.
+
+    asyncio cannot stop a running executor thread. During shutdown, wait for
+    the blocking call to finish before propagating cancellation so a supervisor
+    cannot report a worker as stopped while its side effect is still running.
+    """
+    operation = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+    try:
+        return await asyncio.shield(operation)
+    except asyncio.CancelledError:
+        # A second cancellation must not detach the same operation either.
+        while not operation.done():
+            try:
+                await asyncio.shield(operation)
+            except asyncio.CancelledError:
+                continue
+            except Exception:
+                break
+        if operation.done() and not operation.cancelled():
+            try:
+                operation.result()
+            except Exception:
+                # Shutdown cancellation remains the caller-visible outcome.
+                pass
+        raise
