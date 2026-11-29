@@ -22,7 +22,7 @@
 - [x] Owner-initiated single-use device pairing
 - [x] Short-lived scoped credentials, device registry, and revocation
 - [x] Outbound heartbeat and Hub audit correlation
-- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only app.launch consumer; Windows Python Hub client remains heartbeat-only and has no task consumer.
+- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only app.launch consumer; Windows has a bounded task consumer in this review branch; it remains heartbeat-only until the owner separately grants an action scope, and screenshot tasks additionally require owner confirmation.
 - [ ] Live Hub Staging round-trip, credential revocation/expiry, and physical-device acceptance
 - [ ] Shared memory through Hub APIs only
 
@@ -108,4 +108,9 @@ Execution state is intentionally in-memory only in this increment. Persisted aud
 - [x] Unit tests for deadline boundaries, Android task-policy decisions, claim/result parsing, device binding and credential/unpair races.
 - [ ] Live Hub Staging round-trip, revocation/expiry, and physical-device acceptance.
 
-Windows Hub integration remains heartbeat-only; a Windows task consumer is not implemented. Do not describe the local Windows scheduler as Hub task relay.
+The Windows consumer is staged in this review branch only; it is not merged into main and is not a live Hub Staging acceptance. The local Windows scheduler remains distinct from Hub task relay.
+
+
+## Phase inventory audit (2026-11-29)
+
+See [PHASE_AUDIT_L0_L19.md](PHASE_AUDIT_L0_L19.md) for the evidence-based phase-by-phase status and remaining operational gates. L0 is undefined because no L0 scope was supplied; it is not inferred.
