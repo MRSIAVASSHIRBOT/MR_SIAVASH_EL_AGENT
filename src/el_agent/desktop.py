@@ -359,7 +359,7 @@ def main():
             time.sleep(0.1)
         if not server.started:
             server.should_exit = True
-            raise RuntimeError("Local Agent API did not start on 127.0.0.1:8765")
+            raise RuntimeError("Local Agent API did not start on 127.0.0.1:8765") from None
 
     root = tk.Tk()
     DesktopControlCenter(root)
