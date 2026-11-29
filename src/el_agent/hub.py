@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import tempfile
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,6 +21,7 @@ HEARTBEAT_INTERVAL_SECONDS = 60
 HEARTBEAT_REFRESH_WINDOW_SECONDS = 120
 MAX_HUB_RESPONSE_BYTES = 1_048_576
 AGENT_STARTED_AT = time.monotonic()
+CREDENTIAL_REFRESH_LOCK = threading.RLock()
 
 
 class HubClientError(RuntimeError):
@@ -367,6 +369,35 @@ def _refresh_credentials(credentials: dict[str, object]) -> dict[str, object]:
     return updated
 
 
+def refresh_credentials_if_needed(credentials: dict[str, object]) -> dict[str, object]:
+    """Serialize rotating-token refreshes shared by heartbeat and task workers."""
+    with CREDENTIAL_REFRESH_LOCK:
+        current = load_credentials()
+        if current is None:
+            raise HubClientError("Hub credentials disappeared during token refresh.")
+        if (
+            current.get("device_id") != credentials.get("device_id")
+            or current.get("hub_url") != credentials.get("hub_url")
+        ):
+            raise HubClientError("Hub device identity changed during token refresh.")
+        now = datetime.now(timezone.utc)
+        try:
+            access_expiry = datetime.fromisoformat(str(current["access_expires_at"]))
+            refresh_expiry = datetime.fromisoformat(str(current["refresh_expires_at"]))
+        except (KeyError, ValueError) as exc:
+            raise HubClientError("Local Hub credential expiry metadata is invalid.") from exc
+        if (
+            access_expiry.tzinfo is None or access_expiry.utcoffset() is None
+            or refresh_expiry.tzinfo is None or refresh_expiry.utcoffset() is None
+        ):
+            raise HubClientError("Local Hub credential expiry metadata must include a timezone.")
+        if refresh_expiry <= now:
+            raise HubClientError("Hub refresh credential expired; owner-initiated re-pairing is required.")
+        if access_expiry > now + timedelta(seconds=HEARTBEAT_REFRESH_WINDOW_SECONDS):
+            return current
+        return _refresh_credentials(current)
+
+
 def heartbeat_once() -> dict[str, object]:
     credentials = load_credentials()
     if credentials is None:
@@ -385,7 +416,7 @@ def heartbeat_once() -> dict[str, object]:
     if refresh_expiry <= now:
         raise HubClientError("Hub refresh credential expired; owner-initiated re-pairing is required.")
     if access_expiry <= now + timedelta(seconds=HEARTBEAT_REFRESH_WINDOW_SECONDS):
-        credentials = _refresh_credentials(credentials)
+        credentials = refresh_credentials_if_needed(credentials)
 
     response = _request_json(
         str(credentials["hub_url"]),
