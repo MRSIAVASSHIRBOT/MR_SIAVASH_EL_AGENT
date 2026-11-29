@@ -31,3 +31,17 @@ def test_python_ci_runs_dependency_audit_and_lint():
     assert "ruff check src tests" in ci
     assert 'select = ["E4", "E7", "E9", "F", "B"]' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "persist-credentials: false" in ci
+
+def test_all_checkout_steps_disable_persisted_credentials():
+    for workflow in sorted(WORKFLOWS.glob("*.yml")):
+        source = workflow.read_text(encoding="utf-8")
+        checkout_count = len(
+            re.findall(r"^\s*uses:\s*actions/checkout@[0-9a-f]{40}\b", source, re.MULTILINE)
+        )
+        persisted_credential_settings = len(
+            re.findall(r"^\s*persist-credentials:\s*false\s*$", source, re.MULTILINE)
+        )
+        assert persisted_credential_settings == checkout_count, (
+            f"{workflow.name}: {checkout_count} checkout steps, but "
+            f"{persisted_credential_settings} explicit credential protections"
+        )
