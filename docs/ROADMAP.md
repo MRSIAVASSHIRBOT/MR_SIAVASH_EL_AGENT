@@ -22,7 +22,7 @@
 - [x] Owner-initiated single-use device pairing
 - [x] Short-lived scoped credentials, device registry, and revocation
 - [x] Outbound heartbeat and Hub audit correlation
-- [x] Implement bounded Hub task dispatch with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation (Windows/Android draft consumers; CI passed)
+- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only app.launch consumer; Windows Python Hub client remains heartbeat-only and has no task consumer.
 - [ ] Live Hub Staging round-trip, credential revocation/expiry, and physical-device acceptance
 - [ ] Shared memory through Hub APIs only
 
@@ -100,10 +100,12 @@ The checkboxes above describe code/test coverage, not general Android permission
 Execution state is intentionally in-memory only in this increment. Persisted audit/recovery is a separate step and must retain the no-replay guarantee.
 
 
-## Android Hub task consumer — current draft
+## Android Hub task consumer — merged foreground preview
 
 - [x] Manual foreground-only task claiming with exact paired-device and `app.launch` scope binding.
 - [x] Separate approve/reject dialog for each supported ChatGPT/browser launch.
 - [x] Lease, execution-deadline, and no-replay handling for ambiguous outcomes.
-- [x] Unit tests for deadline boundaries and task-policy decisions.
+- [x] Unit tests for deadline boundaries, Android task-policy decisions, claim/result parsing, device binding and credential/unpair races.
 - [ ] Live Hub Staging round-trip, revocation/expiry, and physical-device acceptance.
+
+Windows Hub integration remains heartbeat-only; a Windows task consumer is not implemented. Do not describe the local Windows scheduler as Hub task relay.

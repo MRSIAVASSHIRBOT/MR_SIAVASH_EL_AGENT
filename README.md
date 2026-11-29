@@ -4,7 +4,7 @@
 
 **Operational capabilities:** [AWI, GPI, CGI, PAIOS, gap detection, planning, self-evaluation, quality and security requirements](docs/OPERATIONAL_CAPABILITIES.md).
 
-A device-side companion for the MR_SIAVASH ecosystem. Windows provides the local API, CLI, desktop control center, and a draft outbound Hub task consumer. The Android companion adds owner-initiated Hub pairing, encrypted credentials, periodic heartbeat, a locally validated AI planner using configured free providers, optional offline models, and a foreground-only owner-approved Hub app-launch consumer. Hub Staging and physical-device acceptance remain pending.
+A device-side companion for the MR_SIAVASH ecosystem. Windows provides the local API, CLI, desktop control center, local scheduler, and an optional Hub pairing/refresh/heartbeat client. The Windows Python Hub client is heartbeat-only and does not claim or complete Hub tasks. The Android companion adds owner-initiated Hub pairing, encrypted credentials, periodic heartbeat, a locally validated AI planner using configured free providers, optional offline models, and a merged foreground-only owner-approved Hub app.launch consumer. Hub Staging and physical-device acceptance remain pending.
 
 > **Canonical portfolio alignment (2026-11-27):** EL_AGENT is a first-class product in the four-product ecosystem, with independent local/device execution ownership for Windows and Android. HUB integration is optional and must not be required for core local operation. See [ADR-0051](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_HUB_AI/blob/main/docs/architecture/decisions/ADR-0051-four-product-ecosystem-scope-and-telegram-ownership.md), [G0–G12 governance](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_HUB_AI/blob/main/docs/GOVERNANCE_PRODUCT_STRATEGY_G0_G12.md), [D0–D14 phase gates](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_HUB_AI/blob/main/docs/roadmap/FOUR_PRODUCT_TECHNICAL_PHASES.md), [requirements](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_HUB_AI/blob/main/docs/requirements/ECOSYSTEM_REQUIREMENTS.md), and [ownership RACI](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_HUB_AI/blob/main/docs/governance/OWNERSHIP_RACI.md).
 
@@ -21,7 +21,7 @@ A device-side companion for the MR_SIAVASH ecosystem. Windows provides the local
 - A deterministic Persian/English command parser for a small allowlist (e.g. «اسکرین‌شات بگیر» and «برو داخل چت جی پی تی»); unknown commands are rejected.
 - CLI commands so everyday use does not require Swagger or custom scripts.
 
-MR_SIAVASH_HUB_AI is the authority for device identity, scoped credentials, registry, revocation, and device health. The companion currently sends outbound heartbeat metadata only; Hub-issued remote task dispatch and shared memory are not enabled yet.
+MR_SIAVASH_HUB_AI is the authority for device identity, scoped credentials, registry, revocation, and device health. The Windows Python client currently sends outbound heartbeat metadata only and does not claim or complete Hub tasks. Android has a separate manual foreground-only app.launch consumer with an explicit owner approval dialog. Shared memory synchronization is not enabled.
 
 ## Requirements
 
@@ -131,10 +131,9 @@ The Hub API must be deployed and reachable over HTTPS (HTTP is accepted only for
          device_id = "PASTE_DEVICE_ID"
          platform = "windows"
          label = "Windows personal assistant"
-         advertised_capabilities = @("device.heartbeat", "screen.capture", "app.launch")
-         # Heartbeat-only is the least-privilege default. Add app.launch only when
-         # the owner explicitly wants Hub app-launch tasks. Add screen.capture
-         # only when explicitly required; every screenshot task still needs confirmation.
+         advertised_capabilities = @("device.heartbeat")
+         # The current Windows Python Hub client supports heartbeat only.
+         # Do not grant app.launch or screen.capture to this Windows client.
          scopes = @("device.heartbeat")
        } | ConvertTo-Json
        $Challenge = Invoke-RestMethod -Uri "$HubUrl/devices/pairing-challenges" -Method Post -Headers @{ Authorization = "Bearer $env:MRHUB_OWNER_TOKEN" } -ContentType "application/json" -Body $Payload
@@ -147,7 +146,7 @@ The Hub API must be deployed and reachable over HTTPS (HTTP is accepted only for
 
        .\.venv\Scripts\el-agent.exe hub-status
 
-Once paired, the local Agent sends minimal heartbeat metadata and can poll the Hub task queue in the Windows draft consumer. The Android draft consumer claims tasks only after an explicit foreground tap; every supported app.launch requires an on-device approve/reject dialog. Android accepts only ChatGPT/browser aliases and never accepts remote screenshots or background launches. Both consumers require a deployed Hub API, live Staging round-trip, and physical-device acceptance.
+Once paired, the Windows Python client sends only minimal heartbeat metadata; it does not poll the Hub task queue. The Android consumer is implemented and merged in [PR #25](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_EL_AGENT/pull/25): it claims tasks only after an explicit foreground tap, and each supported app.launch requires an on-device approve/reject dialog. Android accepts only ChatGPT/browser aliases and never accepts remote screenshots or background launches. The Android consumer still requires a deployed Hub API, live Staging round-trip, and physical-device acceptance.
 
 To disconnect, run el-agent unpair to remove local credentials, then revoke the device from the Hub owner device registry using DELETE /devices/{device_id}. Local unpairing alone does not revoke the Hub-side device record. If you later need to pair this installation again after revocation, run el-agent reset-device-id and type RESET; this creates a new device identity without changing any existing Hub audit history.
 
@@ -163,7 +162,7 @@ This startup option runs the loopback-only API in the background; it does not en
 
 ## Security boundaries
 
-- The local API is loopback-only; no inbound remote-control transport is exposed. Optional Hub task consumption is outbound-only, owner-scoped, capability-limited, and gated on Hub deployment and physical-device acceptance.
+- The local API is loopback-only; no inbound remote-control transport is exposed. The Windows Python Hub client is heartbeat-only. Android's separate task consumer is outbound-only, owner-scoped, capability-limited, foreground-only, and gated on explicit on-device approval, Hub deployment and physical-device acceptance.
 - Every control endpoint requires bearer authentication.
 - Screenshot capture is explicit and files remain on the local device.
 - Application launch is restricted to fixed aliases; no arbitrary shell, script, executable path, arguments, or caller-supplied URL is executed.
@@ -205,4 +204,4 @@ See docs/ROADMAP.md and docs/SECURITY.md. CI tests Windows and Linux with Python
 
 ## Status
 
-Windows version 0.2.0 provides owner-initiated Hub pairing, rotating scoped device credentials, local-first text inference, and push-to-talk. Android companion preview 0.5.0 adds a reviewed AI planner, optional offline models, explicit call confirmation, and a foreground-only Hub app.launch consumer. The Android stack and Windows Hub task consumer remain draft changes pending Staging and physical-device acceptance. A clean Windows 11 installation and live screenshot/application-launch acceptance test are also pending. The scheduled ChatGPT shortcut opens ChatGPT only; it does not send prompts or automate a conversation. Shared memory, browser extension, and cloud scheduling remain planned.
+Windows version 0.2.0 provides owner-initiated Hub pairing, rotating heartbeat-only device credentials, local-first text inference, and push-to-talk; a Windows Hub task consumer is not implemented. Android companion preview 0.5.0 includes the merged foreground-only Hub app.launch consumer from PR #25, a reviewed AI planner, optional offline models, and explicit call confirmation. Android Staging round-trip and physical-device acceptance remain pending. A clean Windows 11 installation and live screenshot/application-launch acceptance test are also pending. The scheduled ChatGPT shortcut opens ChatGPT only; it does not send prompts or automate a conversation. Shared memory, browser extension, and cloud scheduling remain planned.
