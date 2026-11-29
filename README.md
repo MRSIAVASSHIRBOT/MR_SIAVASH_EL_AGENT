@@ -161,6 +161,15 @@ Remove that startup task at any time with:
 
 This startup option runs the loopback-only API in the background; it does not enable remote access. The API documentation is available locally at http://127.0.0.1:8765/docs.
 
+## Runtime diagnostics
+
+The local runtime supervises its scheduler, Hub heartbeat, and Hub task-consumer workers. Unexpected worker exits are restarted with bounded exponential backoff; normal application shutdown stops workers cleanly. Authenticated diagnostics are available at `GET /v1/runtime` using the local bearer token. The response contains only worker state, restart counts, timestamps, and exception class names; exception messages and credentials are never returned.
+
+```powershell
+$Token = Get-Content "$env:LOCALAPPDATA\\MR_SIAVASH_EL_AGENT\\api.token" -Raw
+Invoke-RestMethod -Uri "http://127.0.0.1:8765/v1/runtime" -Headers @{ Authorization = "Bearer $Token" }
+```
+
 ## Security boundaries
 
 - The local API is loopback-only; no inbound remote-control transport is exposed. Optional Hub task consumption is outbound-only, owner-scoped, capability-limited, and gated on Hub deployment and physical-device acceptance.

@@ -21,6 +21,7 @@ from el_agent.hub import (
     load_credentials,
 )
 from el_agent.service import screenshot_dir
+from el_agent.runtime import run_thread_to_completion
 
 logger = logging.getLogger(__name__)
 POLL_INTERVAL_SECONDS = 2
@@ -251,9 +252,9 @@ async def hub_task_loop() -> None:
     """Poll only while paired; never replay an expired/ambiguous claim."""
     while True:
         try:
-            claimed = await asyncio.to_thread(claim_one)
+            claimed = await run_thread_to_completion(claim_one)
             if claimed is not None:
-                result = await asyncio.to_thread(execute_claimed, claimed)
+                result = await run_thread_to_completion(execute_claimed, claimed)
                 if result["reported_status"] in {"not_reported_lease_expired", "not_reported_timeout"}:
                     logger.warning(
                         "Hub task outcome was not reported because its local deadline or lease expired: task_id=%s status=%s action_attempted=%s; Hub will reconcile as unknown_outcome and the Agent will not replay it.",
