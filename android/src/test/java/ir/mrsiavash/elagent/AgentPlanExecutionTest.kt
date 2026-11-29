@@ -86,6 +86,19 @@ class AgentPlanExecutionTest {
         assertFalse(restored.isComplete())
     }
 
+    @Test fun unknownOutcomeCannotBeAcknowledgedOrRetried() {
+        val original = AgentPlanExecutionSession(twoStepPlan(), "session-restore-6")
+        original.markDispatched("open")
+        val restored = AgentPlanExecutionSession.restore(original.toSnapshot())
+        assertThrows(IllegalStateException::class.java) {
+            restored.markCompleted("open", ownerVerified = true)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            restored.markFailed("open", "retry")
+        }
+        assertNull(restored.nextRunnableStep())
+    }
+
     @Test fun snapshotRestoreConvertsPendingDocumentPickerToUnknownOutcome() {
         val plan = AgentPlan("Read document", listOf(step("read", AgentOperation.READ_SELECTED_DOCUMENT)))
         val original = AgentPlanExecutionSession(plan, "session-restore-3")
