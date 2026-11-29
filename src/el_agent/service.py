@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from el_agent.actions import launch_app
 from el_agent.store import TaskStore
+from el_agent.runtime import run_thread_to_completion
 logger = logging.getLogger(__name__)
 
 def data_dir() -> Path:
@@ -23,7 +24,7 @@ async def scheduler_loop(store: TaskStore) -> None:
     # A process restart cannot prove whether a previously claimed launch took
     # effect. Fence those rows as unknown instead of replaying them.
     try:
-        recovered = await asyncio.to_thread(store.reconcile_interrupted)
+        recovered = await run_thread_to_completion(store.reconcile_interrupted)
         if recovered:
             logger.warning(
                 "Local scheduler reconciled %s interrupted task(s) as unknown_outcome; none were replayed.",
@@ -34,11 +35,11 @@ async def scheduler_loop(store: TaskStore) -> None:
 
     while True:
         try:
-            due_tasks = await asyncio.to_thread(store.claim_due, datetime.now(timezone.utc))
+            due_tasks = await run_thread_to_completion(store.claim_due, datetime.now(timezone.utc))
             for task in due_tasks:
                 try:
-                    await asyncio.to_thread(launch_app, task["app_alias"])
-                    await asyncio.to_thread(store.finish, task["task_id"])
+                    await run_thread_to_completion(launch_app, task["app_alias"])
+                    await run_thread_to_completion(store.finish, task["task_id"])
                 except asyncio.CancelledError:
                     # Leave the row running. On the next process start, recovery
                     # will classify the outcome as unknown rather than replay it.
@@ -52,7 +53,7 @@ async def scheduler_loop(store: TaskStore) -> None:
                         task["task_id"],
                         type(exc).__name__,
                     )
-                    await asyncio.to_thread(
+                    await run_thread_to_completion(
                         store.finish,
                         task["task_id"],
                         type(exc).__name__ + ": scheduled action failed",
@@ -70,7 +71,7 @@ async def hub_heartbeat_loop() -> None:
 
     while True:
         try:
-            await asyncio.to_thread(heartbeat_once)
+            await run_thread_to_completion(heartbeat_once)
         except HubClientError as exc:
             logger.warning("Hub heartbeat unavailable: %s", exc)
         except Exception:
