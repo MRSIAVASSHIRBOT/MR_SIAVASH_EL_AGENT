@@ -16,13 +16,15 @@ def test_health_and_auth_boundary(tmp_path):
     assert c.get("/v1/device",headers={"Authorization":f"Bearer {TOKEN}"}).json()["remote_access"] is False
 
 def test_schedule_requires_timezone_and_future_time(tmp_path):
-    c=client(tmp_path); h={"Authorization":f"Bearer {TOKEN}"}
+    c = client(tmp_path)
+    h = {"Authorization": f"Bearer {TOKEN}"}
     assert c.post("/v1/tasks",headers=h,json={"action":"launch_app","app_alias":"notepad","run_at":"2030-01-01T12:00:00"}).status_code==422
     past=(datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat()
     assert c.post("/v1/tasks",headers=h,json={"action":"launch_app","app_alias":"notepad","run_at":past}).status_code==422
 
 def test_schedule_creation_and_cancel(tmp_path):
-    c=client(tmp_path); h={"Authorization":f"Bearer {TOKEN}"}
+    c = client(tmp_path)
+    h = {"Authorization": f"Bearer {TOKEN}"}
     future=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
     response=c.post("/v1/tasks",headers=h,json={"action":"launch_app","app_alias":"notepad","run_at":future})
     assert response.status_code==201
@@ -31,21 +33,24 @@ def test_schedule_creation_and_cancel(tmp_path):
     assert c.delete(f"/v1/tasks/{task_id}",headers=h).json()["status"]=="cancelled"
 
 def test_unknown_fields_and_unlisted_alias_are_rejected(tmp_path):
-    c=client(tmp_path); h={"Authorization":f"Bearer {TOKEN}"}
+    c = client(tmp_path)
+    h = {"Authorization": f"Bearer {TOKEN}"}
     future=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
     bad=c.post("/v1/tasks",headers=h,json={"action":"launch_app","app_alias":"notepad","run_at":future,"shell":"whoami"})
     assert bad.status_code==422
     assert c.post("/v1/tasks",headers=h,json={"action":"launch_app","app_alias":"powershell","run_at":future}).status_code==422
 
 def test_chatgpt_is_an_explicitly_allowlisted_schedule_target(tmp_path):
-    c=client(tmp_path); h={"Authorization":f"Bearer {TOKEN}"}
+    c = client(tmp_path)
+    h = {"Authorization": f"Bearer {TOKEN}"}
     future=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
     response=c.post("/v1/tasks",headers=h,json={"action":"launch_app","app_alias":"chatgpt","run_at":future})
     assert response.status_code==201
     assert response.json()["app_alias"]=="chatgpt"
 
 def test_device_advertises_fixed_chatgpt_alias_and_local_capabilities(tmp_path):
-    c=client(tmp_path); h={"Authorization":f"Bearer {TOKEN}"}
+    c = client(tmp_path)
+    h = {"Authorization": f"Bearer {TOKEN}"}
     response=c.get("/v1/device",headers=h)
     assert response.status_code==200
     body=response.json()
