@@ -126,6 +126,28 @@ class SecureStore(private val context: android.content.Context) {
         write(value)
     }
 
+    /** Persist the Android plan ledger inside the existing AES-GCM encrypted payload. */
+    @Synchronized
+    fun saveExecutionSnapshot(snapshot: JSONObject) {
+        val value = read()
+        value.put("execution_snapshot", snapshot)
+        write(value)
+    }
+
+    @Synchronized
+    fun executionSnapshot(): JSONObject? {
+        val value = read()
+        if (!value.has("execution_snapshot") || value.isNull("execution_snapshot")) return null
+        return JSONObject(value.getJSONObject("execution_snapshot").toString())
+    }
+
+    @Synchronized
+    fun clearExecutionSnapshot() {
+        val value = read()
+        value.remove("execution_snapshot")
+        write(value)
+    }
+
     @Synchronized
     fun clearCredentialsPreservingIdentity() {
         val value = read()
