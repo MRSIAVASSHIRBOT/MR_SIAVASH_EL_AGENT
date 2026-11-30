@@ -138,3 +138,36 @@ def test_schedule_idempotency_key_is_bounded(tmp_path):
     payload = {"action": "launch_app", "app_alias": "notepad", "run_at": future}
 
     assert c.post("/v1/tasks", headers=headers, json=payload).status_code == 422
+
+
+
+def test_system_status_requires_auth_and_returns_bounded_snapshot(tmp_path, monkeypatch):
+    snapshot = {
+        "collected_at": "2026-11-30T12:00:00+00:00",
+        "platform": {"system": "Windows", "release": "11", "architecture": "AMD64", "logical_cpu_count": 8},
+        "cpu": {"usage_percent": 12.5},
+        "memory": {"total_bytes": 1000, "used_bytes": 400, "available_bytes": 600, "usage_percent": 40.0},
+        "system_disk": {"total_bytes": 2000, "used_bytes": 1000, "free_bytes": 1000, "usage_percent": 50.0},
+        "network_totals": {"bytes_sent": 123, "bytes_received": 456},
+        "uptime_seconds": 600,
+    }
+    monkeypatch.setattr("el_agent.api.get_system_status", lambda: snapshot)
+    c = client(tmp_path)
+    assert c.get("/v1/system/status").status_code == 401
+    response = c.get("/v1/system/status", headers={"Authorization": f"Bearer {TOKEN}"})
+    assert response.status_code == 200
+    assert response.json() == snapshot
+    assert "hostname" not in response.json()
+    assert "processes" not in response.json()
+
+
+def test_system_status_sanitizes_collection_failures(tmp_path, monkeypatch):
+    def fail():
+        raise OSError("C:\\\\Users\\\\private\\\\sensitive-path")
+
+    monkeypatch.setattr("el_agent.api.get_system_status", fail)
+    c = client(tmp_path)
+    response = c.get("/v1/system/status", headers={"Authorization": f"Bearer {TOKEN}"})
+    assert response.status_code == 503
+    assert response.json()["detail"] == "System diagnostics unavailable"
+    assert "private" not in response.text

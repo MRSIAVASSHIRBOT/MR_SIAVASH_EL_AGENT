@@ -34,3 +34,8 @@ Run as the normal desktop user, not elevated administrator. Keep the token priva
 - Hub task claiming is manual and foreground-only. Only the exact owner-paired device and `app.launch` scope are accepted; only fixed ChatGPT/browser aliases are launchable. Each task requires a separate approve/reject dialog. Remote screenshots, arbitrary packages/URLs, shell commands, and background UI launches are excluded.
 - The client checks task lease and execution deadlines before reporting outcomes. Late or ambiguous results are withheld and never replayed; Hub reconciliation records an unknown outcome. A timeout is not a hard cancellation mechanism for an Android intent.
 - Live Hub Staging, physical-device acceptance, and revocation/expiry testing remain release gates.
+
+
+## Explicit system diagnostics
+
+The authenticated GET /v1/system/status endpoint returns one read-only snapshot only when called. It has no scheduled collection or remote listener. The response is limited to OS family/release/architecture, aggregate CPU/RAM/system-volume/network counters, and uptime. It excludes host names, IP/MAC addresses, process arguments, clipboard contents, input events, camera and microphone capture. The CLI exposes the same operation as system-status. The endpoint remains loopback-only and bearer-authenticated; it is not exposed through Telegram or Hub until a separately reviewed owner-scoped contract exists.

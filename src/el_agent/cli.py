@@ -56,6 +56,7 @@ def main() -> None:
     serve.add_argument("--host", choices=["127.0.0.1", "localhost"], default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
     commands.add_parser("status", help="Show local device capabilities")
+    commands.add_parser("system-status", help="Show an explicit read-only system resource snapshot")
     commands.add_parser("screenshot", help="Capture an explicit local screenshot")
     ask = commands.add_parser("ask", help="Run a fixed Persian/English local command")
     ask.add_argument("text", nargs="+", help="For example: اسکرین شات بگیر | برو داخل چت جی پی تی")
@@ -168,6 +169,8 @@ def main() -> None:
                 result = api_call("POST", f"/v1/apps/{intent['app_alias']}/launch")
         elif args.command == "status":
             result = api_call("GET", "/v1/device")
+        elif args.command == "system-status":
+            result = api_call("GET", "/v1/system/status")
         elif args.command == "screenshot":
             result = api_call("POST", "/v1/screenshot")
         elif args.command == "launch":

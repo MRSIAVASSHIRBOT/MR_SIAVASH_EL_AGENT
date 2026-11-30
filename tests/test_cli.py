@@ -51,3 +51,17 @@ def test_cli_unpair_warns_that_hub_revocation_is_separate(monkeypatch, capsys):
     cli.main()
     captured = capsys.readouterr()
     assert "Revoke this device in the Hub" in captured.err
+
+
+
+def test_cli_system_status_uses_authenticated_local_endpoint(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(
+        cli,
+        "api_call",
+        lambda method, path, payload=None: calls.append((method, path, payload)) or {"uptime_seconds": 42},
+    )
+    monkeypatch.setattr(sys, "argv", ["el-agent", "system-status"])
+    cli.main()
+    assert calls == [("GET", "/v1/system/status", None)]
+    assert '"uptime_seconds": 42' in capsys.readouterr().out

@@ -214,3 +214,12 @@ See docs/ROADMAP.md and docs/SECURITY.md. CI tests Windows and Linux with Python
 ## Status
 
 Windows version 0.2.0 provides owner-initiated Hub pairing, rotating scoped device credentials, local-first text inference, and push-to-talk. This review branch adds a Windows Hub task consumer with explicit action-scope gating, bounded leases, strict completion validation, and no-replay handling; it is not yet merged or Staging-accepted. Android companion preview 0.5.0 includes the merged foreground-only Hub app.launch consumer from PR #25, a reviewed AI planner, optional offline models, and explicit call confirmation. Hub Staging and physical-device acceptance remain pending. A clean Windows 11 installation and live screenshot/application-launch acceptance test are also pending. The scheduled ChatGPT shortcut opens ChatGPT only; it does not send prompts or automate a conversation. Shared memory, browser extension, and cloud scheduling remain planned.
+
+
+## Explicit system diagnostics
+
+The Windows companion exposes a read-only, one-shot system snapshot. It is collected only after an authenticated local request; there is no background polling or automatic upload.
+
+    .\.venv\Scripts\el-agent.exe system-status
+
+The same result is available from the authenticated loopback API at GET /v1/system/status. It reports OS family/release/architecture, logical CPU count and current aggregate CPU use, RAM totals, system-volume capacity, aggregate network byte counters, and uptime. It does not report host names, IP/MAC addresses, process command lines, clipboard contents, keystrokes, camera or microphone data. This first increment is local-only; Telegram-to-device delivery requires a separate versioned Hub task contract and EL_AI command integration.
