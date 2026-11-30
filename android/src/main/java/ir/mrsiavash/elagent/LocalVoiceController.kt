@@ -31,6 +31,12 @@ class LocalVoiceController(
     @Volatile private var closed = false
     @Volatile private var cancelled = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val recognizerTimeout = Runnable {
+        if (!closed && !cancelled) {
+            onStatus("زمان تشخیص گفتار به ۱۵ ثانیه رسید؛ ضبط متوقف شد.")
+            stop()
+        }
+    }
     private val whisperExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "el-agent-whisper-stt").apply { isDaemon = true }
     }
@@ -243,6 +249,8 @@ class LocalVoiceController(
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
             recognizer?.startListening(intent)
+            mainHandler.removeCallbacks(recognizerTimeout)
+            mainHandler.postDelayed(recognizerTimeout, ANDROID_RECOGNIZER_TIMEOUT_MS)
             true
         } catch (_: Exception) {
             onStatus("شروع تشخیص‌گر آفلاین Android ناموفق بود؛ مدل Whisper را وارد کن یا وضعیت سرویس گفتار دستگاه را بررسی کن.")
@@ -257,6 +265,7 @@ class LocalVoiceController(
     }
 
     fun stop() {
+        mainHandler.removeCallbacks(recognizerTimeout)
         val whisperSession = activeWhisperSession.get()
         if (whisperSession != null) {
             whisperSession.stop()
@@ -266,6 +275,7 @@ class LocalVoiceController(
     }
 
     fun cancel() {
+        mainHandler.removeCallbacks(recognizerTimeout)
         val whisperSession = activeWhisperSession.get()
         if (whisperSession != null) {
             whisperSession.cancel()
@@ -302,6 +312,7 @@ class LocalVoiceController(
     override fun onEndOfSpeech() = onStatus("در حال پردازش محلی گفتار…")
 
     override fun onError(error: Int) {
+        mainHandler.removeCallbacks(recognizerTimeout)
         if (!cancelled && !closed) {
             onFinished()
             onStatus("تشخیص گفتار محلی ناموفق بود (کد $error): " + SpeechErrorMessages.describe(error))
@@ -309,6 +320,7 @@ class LocalVoiceController(
     }
 
     override fun onResults(results: android.os.Bundle?) {
+        mainHandler.removeCallbacks(recognizerTimeout)
         if (cancelled || closed) return
         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             ?.firstOrNull()?.trim().orEmpty()
@@ -333,10 +345,12 @@ class LocalVoiceController(
         runCatching { tts?.shutdown() }
         tts = null
         ttsReady = false
+        mainHandler.removeCallbacks(recognizerTimeout)
         whisperExecutor.shutdown()
     }
 
     companion object {
+        private const val ANDROID_RECOGNIZER_TIMEOUT_MS = 15_000L
         private const val SAMPLE_RATE = 16_000
         private const val MAX_RECORD_SECONDS = 8
         private const val MIN_AVAILABLE_MEMORY_BYTES = 1_200L * 1024L * 1024L
