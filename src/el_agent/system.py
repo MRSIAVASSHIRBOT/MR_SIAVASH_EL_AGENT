@@ -9,11 +9,12 @@ from __future__ import annotations
 import os
 import platform
 import re
+import time
 from typing import Any
 
 import psutil
 
-_CONTROL_CHARS = re.compile(r"[\\x00-\\x1f\\x7f]")
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class SystemTelemetryError(RuntimeError):
@@ -35,7 +36,7 @@ def collect_system_status() -> dict[str, int | float | str]:
         cpu_percent = float(psutil.cpu_percent(interval=0.1))
         memory = psutil.virtual_memory()
         disk = psutil.disk_usage(_disk_root())
-        uptime_seconds = max(0, int(psutil.time.time() - psutil.boot_time()))
+        uptime_seconds = max(0, int(time.time() - psutil.boot_time()))
         process_count = len(psutil.pids())
     except (OSError, psutil.Error, ValueError) as exc:
         raise SystemTelemetryError("Local system telemetry is unavailable") from exc
