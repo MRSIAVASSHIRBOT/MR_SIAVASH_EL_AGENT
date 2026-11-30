@@ -235,7 +235,7 @@ def test_system_metrics_endpoint_sanitizes_collection_errors(tmp_path, monkeypat
     def fail():
         raise system.SystemTelemetryError("private path detail must not leak")
 
-    monkeypatch.setattr(system, "collect_system_status", fail)
+    monkeypatch.setattr("el_agent.api.collect_system_status", fail)
     c = client(tmp_path)
     response = c.get(
         "/v1/system/status",
