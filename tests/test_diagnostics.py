@@ -28,6 +28,7 @@ def _mock_metrics(monkeypatch, *, cpu_percent=12.5):
         lambda pernic=False: SimpleNamespace(bytes_sent=123, bytes_recv=456),
     )
     monkeypatch.setattr(diagnostics.psutil, "boot_time", lambda: 1000.0)
+    monkeypatch.setattr(diagnostics.psutil, "pids", lambda: [1, 2, 3])
     monkeypatch.setattr(diagnostics.time, "time", lambda: 1600.0)
 
 
@@ -46,6 +47,7 @@ def test_system_status_returns_only_aggregate_read_only_metrics(monkeypatch):
     assert result["system_disk"]["free_bytes"] == 1000
     assert result["network_totals"] == {"bytes_sent": 123, "bytes_received": 456}
     assert result["uptime_seconds"] == 600
+    assert result["process_count"] == 3
     assert not {"hostname", "ip_address", "mac_address", "processes", "clipboard"} & set(result)
 
 
