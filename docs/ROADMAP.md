@@ -127,3 +127,12 @@ The Windows consumer is staged in this review branch only; it is not merged into
 ## Phase inventory audit (2026-11-29)
 
 See [PHASE_AUDIT_L0_L19.md](PHASE_AUDIT_L0_L19.md) for the evidence-based phase-by-phase status and remaining operational gates. L0 is undefined because no L0 scope was supplied; it is not inferred.
+
+
+## OwlBot-inspired safe capability intake
+
+- [x] Add an explicit, read-only Windows system metrics snapshot to the local authenticated API and CLI.
+- [ ] Add owner-scoped Hub task contract, grant, result validation, audit and revocation tests before Telegram routing.
+- [ ] Add the EL_AI owner command and bounded Telegram result rendering after the Hub contract is accepted.
+- [ ] Evaluate additional safe modules individually: process metadata summary, user-selected file operations within a configured root, and opt-in threshold alerts.
+- [ ] Keep covert capture, keylogging, arbitrary shell/script execution, unrestricted file access, and unconsented camera/microphone/location collection out of scope.
