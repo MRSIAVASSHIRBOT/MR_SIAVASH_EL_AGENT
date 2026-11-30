@@ -155,7 +155,7 @@ def test_system_metrics_endpoint_requires_auth_and_returns_bounded_metrics(tmp_p
     ))
     monkeypatch.setattr(system.psutil, "boot_time", lambda: 1_000.0)
     monkeypatch.setattr(system.psutil, "pids", lambda: [1, 2, 3])
-    monkeypatch.setattr(system.psutil.time, "time", lambda: 4_600.0)
+    monkeypatch.setattr(system.time, "time", lambda: 4_600.0)
 
     c = client(tmp_path)
     assert c.get("/v1/system/status").status_code == 401
@@ -180,7 +180,7 @@ def test_process_inventory_is_authenticated_bounded_and_sanitized(tmp_path, monk
     processes = [
         SimpleNamespace(info={
             "pid": 42,
-            "name": "safe\\nprocess.exe",
+            "name": "safe\nprocess.exe",
             "memory_info": SimpleNamespace(rss=2_000_000),
             "memory_percent": 1.25,
         }),
@@ -202,7 +202,7 @@ def test_process_inventory_is_authenticated_bounded_and_sanitized(tmp_path, monk
     assert body["count"] == 1
     assert body["processes"][0] == {
         "pid": 42,
-        "name": "safenprocess.exe",
+        "name": "safeprocess.exe",
         "memory_rss_bytes": 2_000_000,
         "memory_percent": 1.25,
     }
@@ -211,7 +211,6 @@ def test_process_inventory_is_authenticated_bounded_and_sanitized(tmp_path, monk
 
 
 def test_process_inventory_skips_inaccessible_processes(tmp_path, monkeypatch):
-    import psutil
     import el_agent.system as system
 
     class FakeProcess:
