@@ -76,7 +76,7 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
     async def device(_: None = Depends(auth)):
         return {"platform":"windows","mode":"local","remote_access":False,
                 "supported_apps":sorted([*APP_ALLOWLIST,"browser","chatgpt"]),
-                "capabilities":["device.heartbeat","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
+                "capabilities":["device.heartbeat","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","system.metrics.readonly","processes.list.readonly","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
     @app.get("/v1/system/status")
     async def system_status(_: None = Depends(auth)):
         try:
