@@ -14,4 +14,7 @@ try {
   # No local agent is responding; start the loopback-only service below.
 }
 
-Start-Process -FilePath $AgentExe -ArgumentList "serve" -WorkingDirectory $Root -WindowStyle Hidden
+# Run the API server in the scheduled-task process so Task Scheduler can observe
+# a non-zero exit and apply its configured restart policy.
+& $AgentExe serve
+exit [int]$LASTEXITCODE

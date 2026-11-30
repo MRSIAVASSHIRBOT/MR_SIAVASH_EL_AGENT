@@ -15,8 +15,8 @@ $Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy By
 $Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $Arguments -WorkingDirectory $Root
 $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $Identity
 $Principal = New-ScheduledTaskPrincipal -UserId $Identity -LogonType Interactive -RunLevel Limited
-$Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Description "Starts the local loopback-only MR_SIAVASH_EL_AGENT for the signed-in user." -Force | Out-Null
+$Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Description "Runs the local loopback-only MR_SIAVASH_EL_AGENT and restarts it after an unexpected exit." -Force | Out-Null
 
 Write-Host "Startup task installed for $Identity."
 Write-Host "The local Agent will start after this user signs in; it does not run before login."
