@@ -25,6 +25,9 @@ def default_workspace() -> Path:
 
 
 def _safe_target(root: Path, relative_path: str) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    if root.is_symlink():
+        raise OperationError("Workspace root cannot be a symbolic link.")
     if not isinstance(relative_path, str) or not relative_path or len(relative_path) > 240:
         raise OperationError("Workspace path is invalid.")
     if "\\" in relative_path or ":" in relative_path or relative_path.startswith("/"):
