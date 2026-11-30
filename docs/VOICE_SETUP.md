@@ -12,7 +12,7 @@ The main **«صحبت با سیا»** action now prefers an installed Whisper mo
 4. Wait for the message that the microphone is active, speak a short command in Persian, then press Stop. The capture is limited to eight seconds.
 5. The transcript is passed to the existing allowlisted voice-intent resolver. Unknown or ambiguous text is rejected.
 
-The selected Whisper model is stored in app-private storage. The original file selected in Android's file picker is not deleted. Whisper runs locally through the already packaged whisper.cpp JNI runtime and is configured for Persian (fa). The smallest installed Whisper model is preferred. If no Whisper model is installed, the Agent falls back to Android's on-device recognizer when that service is available; no cloud speech fallback is used.
+The selected Whisper model is stored in app-private storage. The original file selected in Android's file picker is not deleted. Whisper runs locally through the already packaged whisper.cpp JNI runtime and is configured for Persian (fa). The smallest installed Whisper model is preferred. If no Whisper model is installed, the Agent falls back to Android's on-device recognizer when that service is available; this fallback is limited to 15 seconds. No cloud speech fallback is used.
 
 A physical Android test is still required to confirm microphone permissions, model loading, Persian accuracy, memory use, and latency on the target phone.
 
