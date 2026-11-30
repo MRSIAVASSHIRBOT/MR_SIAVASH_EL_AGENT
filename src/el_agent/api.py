@@ -16,6 +16,11 @@ from el_agent.service import screenshot_dir, task_store, scheduler_loop, hub_hea
 from el_agent.store import TaskStore
 from el_agent.providers import ProviderError, ProviderRouter
 from el_agent.runtime import RuntimeMonitor, supervise_worker
+from el_agent.diagnostic_scripts import (
+    DiagnosticScriptError,
+    list_diagnostic_scripts,
+    run_diagnostic_script,
+)
 from el_agent.operations import (
     OperationError,
     default_workspace,
@@ -47,6 +52,11 @@ class WorkspaceWriteRequest(BaseModel):
 
 
 class WorkspaceDeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    owner_confirmed: bool
+
+
+class ScriptRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     owner_confirmed: bool
 
@@ -131,7 +141,22 @@ def create_app(
     async def device(_: None = Depends(auth)):
         return {"platform":"windows","mode":"local","remote_access":False,
                 "supported_apps":sorted([*APP_ALLOWLIST,"browser","chatgpt"]),
-                "capabilities":["device.heartbeat","system.status.read_only.explicit","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","workspace.list.read_only","workspace.text.read","workspace.text.write.owner_confirmed","workspace.file.delete.owner_confirmed","process.list.read_only","process.terminate.allowlisted.owner_confirmed","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
+                "capabilities":["device.heartbeat","system.status.read_only.explicit","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","workspace.list.read_only","workspace.text.read","workspace.text.write.owner_confirmed","workspace.file.delete.owner_confirmed","process.list.read_only","process.terminate.allowlisted.owner_confirmed","diagnostics.script.fixed_read_only","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
+    @app.get("/v1/scripts")
+    async def diagnostic_scripts(_: None = Depends(auth)):
+        return {"scripts": list_diagnostic_scripts()}
+
+    @app.post("/v1/scripts/{script_id}/run")
+    async def run_diagnostic(script_id: str, payload: ScriptRunRequest, _: None = Depends(auth)):
+        if payload.owner_confirmed is not True:
+            raise HTTPException(status_code=403, detail="Explicit owner confirmation is required")
+        try:
+            return await asyncio.to_thread(run_diagnostic_script, script_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Diagnostic script is not allowlisted") from exc
+        except DiagnosticScriptError:
+            raise HTTPException(status_code=503, detail="Fixed diagnostic runtime is unavailable") from None
+
     @app.get("/v1/workspace")
     async def workspace_list(limit: int = 100, _: None = Depends(auth)):
         try:
