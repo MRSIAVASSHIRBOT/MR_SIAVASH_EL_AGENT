@@ -148,6 +148,8 @@ def create_app(
 
     @app.post("/v1/scripts/{script_id}/run")
     async def run_diagnostic(script_id: str, payload: ScriptRunRequest, _: None = Depends(auth)):
+        if script_id not in {"python.runtime", "powershell.version", "powershell.os_summary"}:
+            raise HTTPException(status_code=422, detail="Diagnostic script is not allowlisted")
         if payload.owner_confirmed is not True:
             raise HTTPException(status_code=403, detail="Explicit owner confirmation is required")
         try:
