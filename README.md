@@ -17,6 +17,7 @@ A device-side companion for the MR_SIAVASH ecosystem. Windows provides the local
 - Launch Notepad, Calculator, Explorer, the default browser on a blank page, or ChatGPT at its fixed official URL.
 - Schedule one of those app launches up to 30 days ahead.
 - List and cancel pending scheduled tasks.
+- Read-only local CPU, RAM, system-drive and uptime metrics; bounded process inventory shows only PID, display name and resident-memory use. It never returns command lines, file paths, usernames or process handles.
 - Desktop control center with task listing/cancellation and ISO-8601 scheduling.
 - A deterministic Persian/English command parser for a small allowlist (e.g. «اسکرین‌شات بگیر» and «برو داخل چت جی پی تی»); unknown commands are rejected.
 - CLI commands so everyday use does not require Swagger or custom scripts.
