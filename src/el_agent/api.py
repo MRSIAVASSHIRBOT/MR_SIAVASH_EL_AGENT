@@ -16,6 +16,16 @@ from el_agent.service import screenshot_dir, task_store, scheduler_loop, hub_hea
 from el_agent.store import TaskStore
 from el_agent.providers import ProviderError, ProviderRouter
 from el_agent.runtime import RuntimeMonitor, supervise_worker
+from el_agent.operations import (
+    OperationError,
+    default_workspace,
+    delete_workspace_file,
+    list_user_processes,
+    list_workspace,
+    read_text_file,
+    terminate_allowlisted_process,
+    write_text_file,
+)
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -28,6 +38,23 @@ class ChatRequest(BaseModel):
         if not value.strip():
             raise ValueError("prompt must not be blank")
         return value.strip()
+
+
+class WorkspaceWriteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    content: str = Field(max_length=1_000_000)
+    owner_confirmed: bool
+
+
+class WorkspaceDeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    owner_confirmed: bool
+
+
+class ProcessStopRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_name: str = Field(min_length=1, max_length=100)
+    owner_confirmed: bool
 
 
 class ScheduleRequest(BaseModel):
@@ -46,10 +73,17 @@ class ScheduleRequest(BaseModel):
             raise ValueError("run_at must be in the next 30 days")
         return value
 
-def create_app(*, token: str | None = None, store: TaskStore | None = None, screenshots: Path | None = None) -> FastAPI:
+def create_app(
+    *,
+    token: str | None = None,
+    store: TaskStore | None = None,
+    screenshots: Path | None = None,
+    workspace: Path | None = None,
+) -> FastAPI:
     expected = token if token is not None else load_token()
     db = store if store is not None else task_store()
     output = screenshots if screenshots is not None else screenshot_dir()
+    workspace_root = workspace if workspace is not None else default_workspace()
     monitor = RuntimeMonitor(("scheduler", "hub_heartbeat", "hub_tasks"))
     stop_event: asyncio.Event | None = None
 
@@ -97,7 +131,74 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
     async def device(_: None = Depends(auth)):
         return {"platform":"windows","mode":"local","remote_access":False,
                 "supported_apps":sorted([*APP_ALLOWLIST,"browser","chatgpt"]),
-                "capabilities":["device.heartbeat","system.status.read_only.explicit","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
+                "capabilities":["device.heartbeat","system.status.read_only.explicit","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","workspace.list.read_only","workspace.text.read","workspace.text.write.owner_confirmed","workspace.file.delete.owner_confirmed","process.list.read_only","process.terminate.allowlisted.owner_confirmed","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
+    @app.get("/v1/workspace")
+    async def workspace_list(limit: int = 100, _: None = Depends(auth)):
+        try:
+            return {"root_label": "Documents/MR_SIAVASH_EL_AGENT", "entries": await asyncio.to_thread(list_workspace, workspace_root, limit)}
+        except OperationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/v1/workspace/{relative_path:path}")
+    async def workspace_read(relative_path: str, _: None = Depends(auth)):
+        try:
+            return await asyncio.to_thread(read_text_file, workspace_root, relative_path)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Workspace file not found") from exc
+        except OperationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except OSError:
+            raise HTTPException(status_code=503, detail="Workspace file is unavailable") from None
+
+    @app.put("/v1/workspace/{relative_path:path}")
+    async def workspace_write(relative_path: str, payload: WorkspaceWriteRequest, _: None = Depends(auth)):
+        if payload.owner_confirmed is not True:
+            raise HTTPException(status_code=403, detail="Explicit owner confirmation is required")
+        try:
+            return await asyncio.to_thread(write_text_file, workspace_root, relative_path, payload.content)
+        except OperationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except OSError:
+            raise HTTPException(status_code=503, detail="Workspace write failed") from None
+
+    @app.delete("/v1/workspace/{relative_path:path}")
+    async def workspace_delete(relative_path: str, payload: WorkspaceDeleteRequest, _: None = Depends(auth)):
+        if payload.owner_confirmed is not True:
+            raise HTTPException(status_code=403, detail="Explicit owner confirmation is required")
+        try:
+            return await asyncio.to_thread(delete_workspace_file, workspace_root, relative_path)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Workspace file not found") from exc
+        except OperationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except OSError:
+            raise HTTPException(status_code=503, detail="Workspace delete failed") from None
+
+    @app.get("/v1/processes")
+    async def processes(limit: int = 20, _: None = Depends(auth)):
+        try:
+            return {"processes": await asyncio.to_thread(list_user_processes, limit)}
+        except OperationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/v1/processes/{pid}/terminate")
+    async def terminate_process(pid: int, payload: ProcessStopRequest, _: None = Depends(auth)):
+        if payload.owner_confirmed is not True:
+            raise HTTPException(status_code=403, detail="Explicit owner confirmation is required")
+        try:
+            return await asyncio.to_thread(
+                terminate_allowlisted_process,
+                pid,
+                payload.expected_name,
+                owner_confirmed=True,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Process no longer exists") from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except OperationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @app.post("/v1/assistant/chat")
     async def assistant_chat(payload: ChatRequest, _: None = Depends(auth)):
         try:
