@@ -1,6 +1,6 @@
 # Voice Intelligence Architecture
 
-**Status:** Approved hybrid product direction. Windows push-to-talk is implemented in main; Android foreground push-to-talk is implemented in PR #6. Automated CI and real-device acceptance are tracked separately.
+**Status:** Approved hybrid product direction. Windows push-to-talk is implemented in main; Android foreground push-to-talk now prefers an imported offline Whisper model and falls back to Android's on-device recognizer only when no Whisper model is installed. Automated CI and real-device acceptance are tracked separately.
 
 ## Product decisions
 
@@ -100,7 +100,7 @@ Do not add message sending, purchases, account changes, file deletion, or remote
 
 ### V1 — Push-to-talk assistant
 - [x] Windows foreground push-to-talk with local Vosk STT, bounded capture, deterministic allowlist, and local system TTS (CI passed; physical acceptance pending).
-- [x] Android foreground push-to-talk prototype using Android's on-device recognizer only, runtime microphone permission, a 15-second capture cap, and an explicit ChatGPT/browser allowlist (Android 12+; physical acceptance pending).
+- [x] Android foreground push-to-talk with an imported Whisper.cpp model preferred (Persian fa, 8-second bounded AudioRecord capture, CPU-only JNI inference), with Android's on-device recognizer as a local fallback when no Whisper model is installed; runtime microphone permission and explicit intent allowlist remain required (physical acceptance pending).
 - [x] Android local Persian TTS only when an offline Persian system voice exists; otherwise text fallback.
 - [ ] Shared versioned typed action schema and common policy engine across platforms.
 - [ ] Expand the safe action catalog only after platform-specific tests and permission review.
