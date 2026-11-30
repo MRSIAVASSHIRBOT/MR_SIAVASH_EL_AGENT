@@ -255,3 +255,34 @@ def test_process_termination_requires_confirmation_and_allowlisted_identity(tmp_
     assert c.post("/v1/processes/42/terminate", headers=headers, json={
         "expected_name": "winlogon.exe", "owner_confirmed": True
     }).status_code == 422
+
+
+def test_fixed_diagnostic_scripts_are_authenticated_allowlisted_and_confirmed(tmp_path, monkeypatch):
+    from el_agent import api as agent_api
+    calls = []
+    def run(script_id):
+        calls.append(script_id)
+        return {"id": script_id, "runtime": "python", "result": {
+            "version": "3.11.9", "implementation": "CPython", "architecture": "64bit"
+        }}
+    monkeypatch.setattr(agent_api, "run_diagnostic_script", run)
+    c = client(tmp_path)
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    assert c.get("/v1/scripts").status_code == 401
+    catalogue = c.get("/v1/scripts", headers=headers)
+    assert catalogue.status_code == 200
+    assert {item["id"] for item in catalogue.json()["scripts"]} == {
+        "python.runtime", "powershell.version", "powershell.os_summary"
+    }
+    assert c.post("/v1/scripts/python.runtime/run", headers=headers, json={
+        "owner_confirmed": False
+    }).status_code == 403
+    response = c.post("/v1/scripts/python.runtime/run", headers=headers, json={
+        "owner_confirmed": True
+    })
+    assert response.status_code == 200
+    assert response.json()["result"]["version"] == "3.11.9"
+    assert calls == ["python.runtime"]
+    assert c.post("/v1/scripts/arbitrary/run", headers=headers, json={
+        "owner_confirmed": True
+    }).status_code == 422
