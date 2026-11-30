@@ -53,7 +53,7 @@ class WorkspaceDeleteRequest(BaseModel):
 
 class ProcessStopRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    expected_name: str = Field(min_length=1, max_length=100)
+    expected_name: Literal["notepad.exe", "calc.exe", "calculatorapp.exe", "mspaint.exe"]
     owner_confirmed: bool
 
 
@@ -175,7 +175,7 @@ def create_app(
             raise HTTPException(status_code=503, detail="Workspace delete failed") from None
 
     @app.get("/v1/processes")
-    async def processes(limit: int = 20, _: None = Depends(auth)):
+    async def processes(limit: int = Query(default=20, ge=1, le=50), _: None = Depends(auth)):
         try:
             return {"processes": await asyncio.to_thread(list_user_processes, limit)}
         except OperationError as exc:
