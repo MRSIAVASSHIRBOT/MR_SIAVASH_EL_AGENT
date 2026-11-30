@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from el_agent.actions import APP_ALLOWLIST, capture_screenshot, launch_app
+from el_agent.diagnostics import get_system_status
 from el_agent.security import load_token, token_matches
 from el_agent.service import screenshot_dir, task_store, scheduler_loop, hub_heartbeat_loop, hub_task_loop
 from el_agent.store import TaskStore
@@ -81,11 +82,22 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
     @app.get("/v1/runtime")
     async def runtime_status(_: None = Depends(auth)):
         return {"workers": monitor.snapshot()}
+    @app.get("/v1/system/status")
+    async def system_status(_: None = Depends(auth)):
+        """Return one explicit, authenticated, read-only system metrics snapshot."""
+        try:
+            return await asyncio.to_thread(get_system_status)
+        except Exception as exc:
+            # Do not expose host paths, provider details, or raw exception text.
+            raise HTTPException(
+                status_code=503, detail="System diagnostics unavailable"
+            ) from exc
+
     @app.get("/v1/device")
     async def device(_: None = Depends(auth)):
         return {"platform":"windows","mode":"local","remote_access":False,
                 "supported_apps":sorted([*APP_ALLOWLIST,"browser","chatgpt"]),
-                "capabilities":["device.heartbeat","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
+                "capabilities":["device.heartbeat","system.status.read_only.explicit","device.heartbeat","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
     @app.post("/v1/assistant/chat")
     async def assistant_chat(payload: ChatRequest, _: None = Depends(auth)):
         try:
