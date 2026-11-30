@@ -12,7 +12,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.content.pm.PackageManager
-import android.os.Build
 import android.provider.ContactsContract
 import android.view.ViewGroup
 import android.widget.Button
@@ -275,7 +274,7 @@ class MainActivity : Activity() {
             setOnClickListener { placeFatherCall() }
         }, buttonParams())
         root.addView(TextView(this).apply {
-            text = "برای فرمان صوتی، دکمه را بزن و بعد از شنیدن صدای آماده‌باش صحبت کن. تشخیص گفتار فعلاً با موتور آفلاین Android انجام می‌شود."
+            text = "برای فرمان صوتی، دکمه را بزن و پس از فعال‌شدن میکروفون صحبت کن. اگر مدل Whisper وارد شده باشد، همان استفاده می‌شود؛ در غیر این صورت تشخیص‌گر آفلاین Android امتحان می‌شود."
             textSize = 12f
             setTextColor(Color.rgb(172, 186, 202))
         }, fieldParams())
@@ -973,10 +972,6 @@ class MainActivity : Activity() {
             voiceButton.isEnabled = false
             voiceButton.text = "در حال پردازش…"
             setStatus("ضبط متوقف شد؛ نتیجه در حال پردازش محلی است.")
-            return
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            setStatus("فرمان صوتی کاملاً محلی به Android 12 یا جدیدتر نیاز دارد.")
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
