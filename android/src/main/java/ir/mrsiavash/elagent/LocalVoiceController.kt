@@ -49,8 +49,10 @@ class LocalVoiceController(
 
         fun stopRecording() {
             val current = recorder ?: return
-            if (current.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                runCatching { current.stop() }
+            runCatching {
+                if (current.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    current.stop()
+                }
             }
         }
 
