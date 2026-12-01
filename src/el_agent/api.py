@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from el_agent.actions import APP_ALLOWLIST, capture_screenshot, launch_app
@@ -14,6 +14,7 @@ from el_agent.security import load_token, token_matches
 from el_agent.service import screenshot_dir, task_store, scheduler_loop, hub_heartbeat_loop
 from el_agent.store import TaskStore
 from el_agent.providers import ProviderError, ProviderRouter
+from el_agent.system import SystemTelemetryError, collect_system_status, collect_top_processes
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -75,7 +76,25 @@ def create_app(*, token: str | None = None, store: TaskStore | None = None, scre
     async def device(_: None = Depends(auth)):
         return {"platform":"windows","mode":"local","remote_access":False,
                 "supported_apps":sorted([*APP_ALLOWLIST,"browser","chatgpt"]),
-                "capabilities":["device.heartbeat","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
+                "capabilities":["device.heartbeat","screen.capture.explicit","app.launch.allowlisted","task.schedule.launch","system.metrics.readonly","processes.list.readonly","assistant.chat.local","assistant.chat.online.opt_in","assistant.chat.hybrid.opt_in"]}
+    @app.get("/v1/system/status")
+    async def system_status(_: None = Depends(auth)):
+        try:
+            return await asyncio.to_thread(collect_system_status)
+        except SystemTelemetryError:
+            raise HTTPException(status_code=503, detail="Local system telemetry is unavailable") from None
+
+    @app.get("/v1/system/processes")
+    async def system_processes(
+        limit: int = Query(default=10, ge=1, le=15),
+        _: None = Depends(auth),
+    ):
+        try:
+            processes = await asyncio.to_thread(collect_top_processes, limit)
+            return {"processes": processes, "count": len(processes)}
+        except SystemTelemetryError:
+            raise HTTPException(status_code=503, detail="Local process inventory is unavailable") from None
+
     @app.post("/v1/assistant/chat")
     async def assistant_chat(payload: ChatRequest, _: None = Depends(auth)):
         try:
