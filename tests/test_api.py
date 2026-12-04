@@ -286,3 +286,43 @@ def test_fixed_diagnostic_scripts_are_authenticated_allowlisted_and_confirmed(tm
     assert c.post("/v1/scripts/arbitrary/run", headers=headers, json={
         "owner_confirmed": True
     }).status_code == 422
+
+
+def test_workspace_rejects_symlinked_parent_directories(tmp_path):
+    import os
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = outside / "secret.txt"
+    secret.write_text("outside-data", encoding="utf-8")
+    linked = workspace / "linked"
+    try:
+        os.symlink(outside, linked, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        return
+
+    c = TestClient(create_app(
+        token=TOKEN,
+        store=TaskStore(tmp_path / "tasks.db"),
+        screenshots=tmp_path / "screens",
+        workspace=workspace,
+    ))
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+
+    read = c.get("/v1/workspace/linked/secret.txt", headers=headers)
+    assert read.status_code == 422
+
+    write = c.put("/v1/workspace/linked/created.txt", headers=headers, json={
+        "content": "must-not-escape",
+        "owner_confirmed": True,
+    })
+    assert write.status_code == 422
+
+    delete = c.request("DELETE", "/v1/workspace/linked/secret.txt", headers=headers, json={
+        "owner_confirmed": True,
+    })
+    assert delete.status_code == 422
+    assert secret.read_text(encoding="utf-8") == "outside-data"
+    assert not (outside / "created.txt").exists()
