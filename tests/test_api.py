@@ -1,5 +1,9 @@
+import os
+import subprocess
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 from el_agent.api import create_app
 from el_agent.store import TaskStore
@@ -324,5 +328,45 @@ def test_workspace_rejects_symlinked_parent_directories(tmp_path):
         "owner_confirmed": True,
     })
     assert delete.status_code == 422
+    assert secret.read_text(encoding="utf-8") == "outside-data"
+    assert not (outside / "created.txt").exists()
+
+
+def test_workspace_rejects_windows_junction_parent_directories(tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows directory junctions are only available on Windows")
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = outside / "secret.txt"
+    secret.write_text("outside-data", encoding="utf-8")
+    linked = workspace / "linked"
+    result = subprocess.run(
+        ["cmd", "/c", f'mklink /J "{linked}" "{outside}"'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        pytest.skip(f"Could not create a test junction: {result.stderr.strip()}")
+
+    c = TestClient(create_app(
+        token=TOKEN,
+        store=TaskStore(tmp_path / "tasks.db"),
+        screenshots=tmp_path / "screens",
+        workspace=workspace,
+    ))
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+
+    assert c.get("/v1/workspace/linked/secret.txt", headers=headers).status_code == 422
+    assert c.put("/v1/workspace/linked/created.txt", headers=headers, json={
+        "content": "must-not-escape",
+        "owner_confirmed": True,
+    }).status_code == 422
+    assert c.request("DELETE", "/v1/workspace/linked/secret.txt", headers=headers, json={
+        "owner_confirmed": True,
+    }).status_code == 422
     assert secret.read_text(encoding="utf-8") == "outside-data"
     assert not (outside / "created.txt").exists()
