@@ -92,4 +92,5 @@ def get_system_status() -> dict[str, object]:
             "bytes_received": received_bytes,
         },
         "uptime_seconds": _nonnegative_int(now - boot_time, "uptime"),
+        "process_count": _nonnegative_int(len(psutil.pids()), "process.count"),
     }

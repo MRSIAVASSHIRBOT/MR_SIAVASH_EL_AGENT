@@ -17,11 +17,15 @@ A device-side companion for the MR_SIAVASH ecosystem. Windows provides the local
 - Launch Notepad, Calculator, Explorer, the default browser on a blank page, or ChatGPT at its fixed official URL.
 - Schedule one of those app launches up to 30 days ahead.
 - List and cancel pending scheduled tasks.
+- Read and list UTF-8 files inside the dedicated Documents/MR_SIAVASH_EL_AGENT workspace; write and delete require explicit owner confirmation. Paths cannot escape the workspace, symlinks are rejected, and text payloads are limited to 1 MB.
+- List a bounded process inventory without command lines or executable paths; gracefully stop only a small fixed allowlist of user applications after explicit owner confirmation.
 - Desktop control center with task listing/cancellation and ISO-8601 scheduling.
 - A deterministic Persian/English command parser for a small allowlist (e.g. «اسکرین‌شات بگیر» and «برو داخل چت جی پی تی»); unknown commands are rejected.
 - CLI commands so everyday use does not require Swagger or custom scripts.
 
 MR_SIAVASH_HUB_AI is the authority for device identity, scoped credentials, registry, revocation, task policy, and device health. In this review branch, the Windows task consumer polls only after the owner separately grants the exact executable action scope; heartbeat-only pairing never polls. app.launch is restricted to fixed aliases, while screen.capture additionally requires task-level owner confirmation. Android continues to claim tasks manually in the foreground and requires on-device approval. Live Staging, revocation/expiry, and physical-device acceptance remain release gates. Shared memory synchronization is not enabled.
+
+The local API exposes these owner-confirmed operations to trusted clients. The Telegram integration remains separately gated and must present an explicit confirmation step before file writes/deletes or process termination. No arbitrary PowerShell/Python payload is accepted; no remote input injection, clipboard collection, camera or microphone capture is provided by this feature set.
 
 ## Requirements
 
