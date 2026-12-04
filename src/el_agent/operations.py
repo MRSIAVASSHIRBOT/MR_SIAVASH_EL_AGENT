@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import stat
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -20,13 +21,28 @@ class OperationError(ValueError):
     """A requested local operation is outside the supported safe boundary."""
 
 
+def _is_link_or_reparse_point(path: Path) -> bool:
+    """Reject symlinks and Windows reparse points, including directory junctions."""
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise OperationError("Workspace path cannot be inspected safely.") from exc
+
+    if stat.S_ISLNK(metadata.st_mode):
+        return True
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(getattr(metadata, "st_file_attributes", 0) & reparse_flag)
+
+
 def default_workspace() -> Path:
     return Path.home() / "Documents" / "MR_SIAVASH_EL_AGENT"
 
 
 def _safe_target(root: Path, relative_path: str) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    if root.is_symlink():
+    if _is_link_or_reparse_point(root):
         raise OperationError("Workspace root cannot be a symbolic link.")
     if not isinstance(relative_path, str) or not relative_path or len(relative_path) > 240:
         raise OperationError("Workspace path is invalid.")
@@ -41,7 +57,7 @@ def _safe_target(root: Path, relative_path: str) -> Path:
     current = base
     for part in parsed.parts:
         current = current / part
-        if current.is_symlink():
+        if _is_link_or_reparse_point(current):
             raise OperationError("Symbolic links are not allowed in the workspace.")
     resolved = target.resolve(strict=False)
     try:
@@ -55,11 +71,11 @@ def list_workspace(root: Path, limit: int = MAX_LIST_ITEMS) -> list[dict[str, An
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIST_ITEMS:
         raise OperationError("Workspace list limit must be between 1 and 100.")
     root.mkdir(parents=True, exist_ok=True)
-    if root.is_symlink():
+    if _is_link_or_reparse_point(root):
         raise OperationError("Workspace root cannot be a symbolic link.")
     rows: list[dict[str, Any]] = []
     for item in sorted(root.iterdir(), key=lambda entry: entry.name.casefold()):
-        if item.is_symlink():
+        if _is_link_or_reparse_point(item):
             continue
         rows.append({
             "name": item.name[:120],
