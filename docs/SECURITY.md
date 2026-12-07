@@ -34,3 +34,10 @@ Run as the normal desktop user, not elevated administrator. Keep the token priva
 - Hub task claiming is manual and foreground-only. Only the exact owner-paired device and `app.launch` scope are accepted; only fixed ChatGPT/browser aliases are launchable. Each task requires a separate approve/reject dialog. Remote screenshots, arbitrary packages/URLs, shell commands, and background UI launches are excluded.
 - The client checks task lease and execution deadlines before reporting outcomes. Late or ambiguous results are withheld and never replayed; Hub reconciliation records an unknown outcome. A timeout is not a hard cancellation mechanism for an Android intent.
 - Live Hub Staging, physical-device acceptance, and revocation/expiry testing remain release gates.
+
+
+## Worker supervision and recovery
+
+The runtime supervisor manages only the configured scheduler, Hub heartbeat, and explicitly enabled Hub task consumer. Unexpected worker exits use bounded exponential backoff; normal shutdown signals workers and waits for blocking work to finish. Authenticated `GET /v1/runtime` exposes worker state, restart counts, timestamps and exception class names only. Exception messages, local bearer tokens, Hub credentials, environment variables, process command lines, and file contents are not returned.
+
+Android execution snapshots use the existing Keystore-backed AES-GCM store. A process restart restores only safe pending review state; actions already dispatched or waiting for an external resource become `UNKNOWN_OUTCOME` and are never automatically replayed. A supervisor restart is not evidence that an external action succeeded.
