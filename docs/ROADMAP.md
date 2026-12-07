@@ -39,6 +39,7 @@
 - [x] Add regression tests for exception recovery, unexpected worker return, clean shutdown, and diagnostics authorization.
 - [x] Persist Android reviewed-plan execution snapshots in the Keystore-backed AES-GCM store; restore safe pending state and convert dispatched/in-flight actions to `UNKNOWN_OUTCOME` without replay.
 - [ ] Validate the exact rebased head with full CI/security/Android matrix and perform physical Windows/Android runtime restart acceptance.
+- [x] Add opt-in, one-shot, read-only system metrics through the authenticated loopback API and CLI; no background collection or automatic upload.
 
 The supervisor is a lifecycle safety net, not proof that an external action succeeded. A worker restart never replays a claimed Hub action; Hub lease expiry remains authoritative for ambiguous remote outcomes.
 
