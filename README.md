@@ -169,6 +169,10 @@ $Token = Get-Content "$env:LOCALAPPDATA\\MR_SIAVASH_EL_AGENT\\api.token" -Raw
 Invoke-RestMethod -Uri "http://127.0.0.1:8765/v1/runtime" -Headers @{ Authorization = "Bearer $Token" }
 ```
 
+## Read-only system diagnostics
+
+The owner can explicitly request a one-shot system snapshot with `el-agent system-status` or the authenticated loopback endpoint `GET /v1/system/status`. It reports OS family/release/architecture, logical CPU count and aggregate usage, RAM totals, system-volume capacity, aggregate network byte counters, and uptime. It does not collect hostnames, IP/MAC addresses, process command lines, clipboard, keyboard, camera or microphone data. No background telemetry or automatic upload is enabled.
+
 ## Security boundaries
 
 - The local API is loopback-only; no inbound remote-control transport is exposed. This branch's Windows Hub consumer is outbound-only, owner-scoped, capability-limited, heartbeat-only by default, and polls only after a separate action-scope grant; screenshot tasks require owner confirmation. Android's task consumer is outbound-only, foreground-only, and gated on explicit on-device approval, Hub deployment and physical-device acceptance.
