@@ -17,11 +17,15 @@ A device-side companion for the MR_SIAVASH ecosystem. Windows provides the local
 - Launch Notepad, Calculator, Explorer, the default browser on a blank page, or ChatGPT at its fixed official URL.
 - Schedule one of those app launches up to 30 days ahead.
 - List and cancel pending scheduled tasks.
+- Read and list UTF-8 files inside the dedicated Documents/MR_SIAVASH_EL_AGENT workspace; write and delete require explicit owner confirmation. Paths cannot escape the workspace, symlinks are rejected, and text payloads are limited to 1 MB.
+- List a bounded process inventory without command lines or executable paths; gracefully stop only a small fixed allowlist of user applications after explicit owner confirmation.
 - Desktop control center with task listing/cancellation and ISO-8601 scheduling.
 - A deterministic Persian/English command parser for a small allowlist (e.g. «اسکرین‌شات بگیر» and «برو داخل چت جی پی تی»); unknown commands are rejected.
 - CLI commands so everyday use does not require Swagger or custom scripts.
 
 MR_SIAVASH_HUB_AI is the authority for device identity, scoped credentials, registry, revocation, task policy, and device health. In this review branch, the Windows task consumer polls only after the owner separately grants the exact executable action scope; heartbeat-only pairing never polls. app.launch is restricted to fixed aliases, while screen.capture additionally requires task-level owner confirmation. Android continues to claim tasks manually in the foreground and requires on-device approval. Live Staging, revocation/expiry, and physical-device acceptance remain release gates. Shared memory synchronization is not enabled.
+
+The local API exposes these owner-confirmed operations to trusted clients. The Telegram integration remains separately gated and must present an explicit confirmation step before file writes/deletes or process termination. No arbitrary PowerShell/Python payload is accepted; no remote input injection, clipboard collection, camera or microphone capture is provided by this feature set.
 
 ## Requirements
 
@@ -159,6 +163,19 @@ Remove that startup task at any time with:
     .\\uninstall-startup.ps1
 
 This startup option runs the loopback-only API in the background; it does not enable remote access. The API documentation is available locally at http://127.0.0.1:8765/docs.
+
+## Runtime diagnostics
+
+The local runtime supervises its scheduler, Hub heartbeat, and Hub task-consumer workers. Unexpected worker exits are restarted with bounded exponential backoff; normal application shutdown stops workers cleanly. Authenticated diagnostics are available at `GET /v1/runtime` using the local bearer token. The response contains only worker state, restart counts, timestamps, and exception class names; exception messages and credentials are never returned. A supervisor restart never replays a Hub action or external Android intent whose outcome may be unknown; those operations remain marked `UNKNOWN_OUTCOME` until an explicit owner review.
+
+```powershell
+$Token = Get-Content "$env:LOCALAPPDATA\\MR_SIAVASH_EL_AGENT\\api.token" -Raw
+Invoke-RestMethod -Uri "http://127.0.0.1:8765/v1/runtime" -Headers @{ Authorization = "Bearer $Token" }
+```
+
+## Read-only system diagnostics
+
+The owner can explicitly request a one-shot system snapshot with `el-agent system-status` or the authenticated loopback endpoint `GET /v1/system/status`. It reports OS family/release/architecture, logical CPU count and aggregate usage, RAM totals, system-volume capacity, aggregate network byte counters, and uptime. It does not collect hostnames, IP/MAC addresses, process command lines, clipboard, keyboard, camera or microphone data. No background telemetry or automatic upload is enabled.
 
 ## Security boundaries
 
