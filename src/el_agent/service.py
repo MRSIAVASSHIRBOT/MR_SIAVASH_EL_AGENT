@@ -76,3 +76,10 @@ async def hub_heartbeat_loop() -> None:
         except Exception:
             logger.exception("Unexpected Hub heartbeat failure")
         await asyncio.sleep(HEARTBEAT_INTERVAL_SECONDS)
+
+
+async def hub_task_loop() -> None:
+    """Run the optional Hub task consumer; idle without explicit action scopes."""
+    from el_agent.remote_tasks import hub_task_loop as run_remote_tasks
+
+    await run_remote_tasks()
