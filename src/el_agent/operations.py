@@ -48,6 +48,12 @@ def _safe_target(root: Path, relative_path: str) -> Path:
         raise OperationError("Workspace path is invalid.")
     if "\\" in relative_path or ":" in relative_path or relative_path.startswith("/"):
         raise OperationError("Workspace path must be a relative POSIX-style path.")
+    if _CONTROL.search(relative_path):
+        raise OperationError("Workspace path cannot contain control characters.")
+    # Validate raw components before PurePosixPath normalizes dot and empty segments.
+    raw_parts = relative_path.split("/")
+    if any(part in {"", ".", ".."} for part in raw_parts):
+        raise OperationError("Workspace path contains an invalid component.")
     parsed = PurePosixPath(relative_path)
     if any(part in {"", ".", ".."} for part in parsed.parts):
         raise OperationError("Workspace path contains an invalid component.")
