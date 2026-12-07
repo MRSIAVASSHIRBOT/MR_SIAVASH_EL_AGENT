@@ -63,6 +63,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SecureStore(this)
+        executionSession = runCatching {
+            store.executionSnapshot()?.let { AgentPlanExecutionSession.restore(it) }
+        }.onFailure {
+            plannerFailureMessage = "بازیابی امن طرح قبلی ناموفق بود؛ برای جلوگیری از اجرای ناخواسته، طرح بازیابی نشد."
+        }.getOrNull()
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(10, 14, 22))
@@ -383,6 +388,12 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
         root.addView(plannerOutput, fieldParams())
+        executionSession?.let { restored ->
+            plannerOutput.text = AgentPlanPolicy.render(restored.plan)
+            if (restored.records().any { it.state == PlanStepState.UNKNOWN_OUTCOME }) {
+                plannerOutput.append("\n\nبازیابی پس از توقف برنامه: نتیجهٔ یک اقدام قبلی نامشخص است. آن اقدام دوباره اجرا نخواهد شد.")
+            }
+        }
         executionStatus = TextView(this).apply {
             text = "پس از تولید طرح، هر مرحله با تأیید جداگانهٔ شما اجرا می‌شود."
             textSize = 13f
@@ -517,6 +528,18 @@ class MainActivity : Activity() {
         walk(root)
     }
 
+    private fun persistExecutionSession(): Boolean {
+        return runCatching {
+            val session = executionSession
+            if (session == null) store.clearExecutionSnapshot()
+            else store.saveExecutionSnapshot(session.toSnapshot())
+            true
+        }.getOrElse {
+            setStatus("ذخیرهٔ امن وضعیت طرح ناموفق بود؛ هیچ اقدام خارجی آغاز نمی‌شود.")
+            false
+        }
+    }
+
     private fun generatePlan() {
         val requestText = plannerRequest.text.toString()
         if (requestText.isBlank() || requestText.length > 4_000) {
@@ -543,6 +566,7 @@ class MainActivity : Activity() {
 
     private fun startPlanGeneration(requestText: String) {
         executionSession = null
+        persistExecutionSession()
         pendingDocumentStepId = null
         plannerFailureMessage = "در حال ساخت طرح؛ هنوز مرحله‌ای برای اجرا وجود ندارد."
         updateExecutionUi()
@@ -562,6 +586,7 @@ class MainActivity : Activity() {
                 plannerButton.isEnabled = true
                 result.onSuccess { (plan, routed) ->
                     executionSession = if (plan.steps.isNotEmpty()) AgentPlanExecutionSession(plan) else null
+                    persistExecutionSession()
                     pendingDocumentStepId = null
                     plannerFailureMessage = if (plan.steps.isEmpty()) {
                         "طرح اجرایی ساخته نشد؛ مدل برای ادامه به توضیح بیشتر نیاز دارد."
@@ -623,17 +648,20 @@ class MainActivity : Activity() {
             when (step.operation) {
                 AgentOperation.OPEN_APP -> {
                     session.markDispatched(step.id)
+                    check(persistExecutionSession()) { "Secure execution state could not be saved; action was not launched." }
                     launchAllowlisted(step.target ?: throw IllegalArgumentException("App alias is missing."))
                     setStatus("درخواست بازکردن برنامه به Android سپرده شد؛ پس از بازگشت، نتیجه را بررسی کنید.")
                 }
                 AgentOperation.OPEN_URL -> {
                     val target = step.target ?: throw IllegalArgumentException("HTTPS destination is missing.")
                     session.markDispatched(step.id)
+                    check(persistExecutionSession()) { "Secure execution state could not be saved; action was not launched." }
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
                     setStatus("نشانی به مرورگر Android سپرده شد؛ پس از بازگشت، نتیجه را بررسی کنید.")
                 }
                 AgentOperation.READ_SELECTED_DOCUMENT -> {
                     session.markWaitingForResource(step.id)
+                    check(persistExecutionSession()) { "Secure execution state could not be saved; document picker was not opened." }
                     pendingDocumentStepId = step.id
                     setStatus("پس از انتخاب فایل، مجوز منبع بررسی و پیش‌نمایش محلی انجام می‌شود.")
                     startActivityForResult(
@@ -644,12 +672,14 @@ class MainActivity : Activity() {
                 AgentOperation.SHOW_TEXT -> {
                     plannerOutput.text = "متن تأییدشده برای نمایش:\n\n" + (step.text ?: "")
                     session.markCompleted(step.id, detail = "متن در برنامه نمایش داده شد.")
+                    persistExecutionSession()
                     setStatus("مرحلهٔ نمایش متن تکمیل شد.")
                 }
             }
         }.onFailure { error ->
             if (pendingDocumentStepId == step.id) pendingDocumentStepId = null
             runCatching { session.markFailed(step.id, error.message ?: "Action failed.") }
+            persistExecutionSession()
             setStatus("اجرای مرحله ناموفق بود؛ برای جلوگیری از اجرای تکراری، ادامهٔ طرح متوقف شد.")
         }
         updateExecutionUi()
@@ -666,6 +696,7 @@ class MainActivity : Activity() {
         }
         if (resultCode != RESULT_OK) {
             session.markFailed(stepId, "Document selection was cancelled.")
+            persistExecutionSession()
             setStatus("انتخاب فایل لغو شد؛ ادامهٔ طرح متوقف شد.")
             updateExecutionUi()
             return
@@ -673,6 +704,7 @@ class MainActivity : Activity() {
         val uri = data?.data
         if (uri == null) {
             session.markFailed(stepId, "The document picker returned no resource.")
+            persistExecutionSession()
             setStatus("انتخاب‌گر فایلی برنگرداند؛ ادامهٔ طرح متوقف شد.")
             updateExecutionUi()
             return
@@ -690,6 +722,7 @@ class MainActivity : Activity() {
         )
         if (!decision.allowed) {
             session.markFailed(stepId, decision.reason)
+            persistExecutionSession()
             setStatus("سیاست مجوز خواندن فایل انتخاب‌شده را نپذیرفت.")
             updateExecutionUi()
             return
@@ -698,6 +731,7 @@ class MainActivity : Activity() {
         val resultFlags = data?.flags ?: 0
         if (!DocumentAccessPolicy.hasReadPermission(resultFlags)) {
             session.markFailed(stepId, "Android did not grant read access to the selected document.")
+            persistExecutionSession()
             setStatus("Android مجوز خواندن فایل را صادر نکرد؛ هیچ محتوایی خوانده نشد.")
             updateExecutionUi()
             return
@@ -722,9 +756,11 @@ class MainActivity : Activity() {
                         resourceVerified = true,
                         detail = "فایل انتخاب‌شده فقط روی دستگاه پیش‌نمایش شد."
                     )
+                    persistExecutionSession()
                     setStatus("فایل به‌صورت محلی پیش‌نمایش شد و به Cloud ارسال نشد.")
                 }.onFailure { error ->
                     session.markFailed(stepId, error.message ?: "Local document preview failed.")
+                    persistExecutionSession()
                     documentPreview.text = "پیش‌نمایش در دسترس نیست: ${error.message ?: "خطای نامشخص"}"
                     setStatus("خواندن فایل ناموفق بود؛ ادامهٔ طرح متوقف شد.")
                 }
@@ -747,6 +783,7 @@ class MainActivity : Activity() {
             .setPositiveButton("بله، بررسی کردم") { _, _ ->
                 runCatching {
                     session.markCompleted(step.id, ownerVerified = true, detail = "Owner verified after returning to the app.")
+                    persistExecutionSession()
                 }.onSuccess {
                     setStatus("تکمیل مرحله توسط شما تأیید شد.")
                 }.onFailure {
@@ -781,6 +818,7 @@ class MainActivity : Activity() {
                 PlanStepState.DISPATCHED -> "منتظر تأیید نتیجه توسط شما"
                 PlanStepState.COMPLETED -> "تکمیل‌شده"
                 PlanStepState.FAILED -> "ناموفق؛ ادامه متوقف است"
+                PlanStepState.UNKNOWN_OUTCOME -> "نتیجه نامشخص پس از توقف برنامه؛ اجرای مجدد ممنوع"
             }
             "${index + 1}. ${record.stepId}: $stateText"
         }
@@ -807,8 +845,8 @@ class MainActivity : Activity() {
             executionNextButton.isEnabled = activityInForeground
         } else {
             executionNextButton.visibility = ViewGroup.GONE
-            if (session.records().any { it.state == PlanStepState.FAILED }) {
-                executionStatus.append("\n\nبرای جلوگیری از اجرای تکراری، این طرح متوقف شده است.")
+            if (session.records().any { it.state == PlanStepState.FAILED || it.state == PlanStepState.UNKNOWN_OUTCOME }) {
+                executionStatus.append("\n\nبرای جلوگیری از اجرای تکراری، این طرح متوقف شده است. طرح جدید فقط پس از کنارگذاشتن صریح این طرح قابل ساخت است.")
             }
         }
     }
