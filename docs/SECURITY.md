@@ -6,6 +6,10 @@ Allowed operations are explicit screenshot capture, launching a fixed applicatio
 
 Arbitrary shell or script execution, caller-supplied executable paths and URLs, keystroke logging, hidden capture, microphone recording, credential collection, unrestricted file access, unattended messaging/publishing/purchases, and non-loopback network exposure are excluded.
 
+The authenticated fixed-script catalogue exposes only Python runtime metadata and two fixed PowerShell diagnostics (engine version and Windows OS summary). It accepts script IDs only, never source text or caller-supplied arguments, invokes processes without a shell, disables profiles, uses a six-second timeout and caps output at 4 KB. It is not a general-purpose script runner.
+
+The authenticated workspace API is confined to the dedicated Documents/MR_SIAVASH_EL_AGENT directory. It supports UTF-8 text files only, rejects traversal and symlinks, bounds each file to 1 MB, and requires an explicit owner-confirmed flag for writes and deletes. The process inventory is bounded and returns only PID, display name and resident-memory use. Process termination is restricted to Notepad, Calculator and Paint process names, verifies the PID/name pair immediately before action, requests graceful termination only, and requires explicit owner confirmation. No arbitrary PID termination or force-kill fallback exists. These endpoints are local API capabilities; a Telegram client must separately implement owner-only two-step confirmation before invoking any mutating endpoint.
+
 Run as the normal desktop user, not elevated administrator. Keep the token private. Screenshot files remain local under the application data directory. Do not expose the token to browser JavaScript. Optional Hub pairing uses a five-minute owner-created one-time challenge, short-lived device access credentials, rotating refresh credentials, owner-side revocation, and a heartbeat scope only. The companion sends only device ID, agent version, runtime state, and uptime to the configured Hub. It never forwards the local API token. HTTP Hub URLs are accepted only for localhost; external Hub origins must use HTTPS. On Windows, Hub device credentials are stored in Windows Credential Manager; a legacy file is removed only after validated migration and verified vault read-back. Non-Windows development uses the private local credential file adapter. On main, the Windows Python Hub client is heartbeat-only. Android's manual foreground-only app.launch consumer is merged on main. This review branch keeps pairing heartbeat-only by default and adds a Windows task consumer that does not poll until `app.launch` or `screen.capture` is separately granted; screenshot execution additionally requires an owner-confirmed task. Android claims tasks manually in the foreground and asks for a separate on-device approval. Both paths enforce task/device/scope identity, bounded leases, strict completion responses, and no automatic replay after ambiguous outcomes. Live Hub Staging, revocation/expiry, and physical-device acceptance remain release gates. Shared-memory synchronization is not enabled.
 
 
@@ -34,3 +38,15 @@ Run as the normal desktop user, not elevated administrator. Keep the token priva
 - Hub task claiming is manual and foreground-only. Only the exact owner-paired device and `app.launch` scope are accepted; only fixed ChatGPT/browser aliases are launchable. Each task requires a separate approve/reject dialog. Remote screenshots, arbitrary packages/URLs, shell commands, and background UI launches are excluded.
 - The client checks task lease and execution deadlines before reporting outcomes. Late or ambiguous results are withheld and never replayed; Hub reconciliation records an unknown outcome. A timeout is not a hard cancellation mechanism for an Android intent.
 - Live Hub Staging, physical-device acceptance, and revocation/expiry testing remain release gates.
+
+
+## Worker supervision and recovery
+
+The runtime supervisor manages only the configured scheduler, Hub heartbeat, and explicitly enabled Hub task consumer. Unexpected worker exits use bounded exponential backoff; normal shutdown signals workers and waits for blocking work to finish. Authenticated `GET /v1/runtime` exposes worker state, restart counts, timestamps and exception class names only. Exception messages, local bearer tokens, Hub credentials, environment variables, process command lines, and file contents are not returned.
+
+Android execution snapshots use the existing Keystore-backed AES-GCM store. A process restart restores only safe pending review state; actions already dispatched or waiting for an external resource become `UNKNOWN_OUTCOME` and are never automatically replayed. A supervisor restart is not evidence that an external action succeeded.
+
+
+## Explicit system metrics
+
+System diagnostics are collected only after an authenticated owner request. The snapshot is one-shot and contains bounded OS, aggregate CPU/memory, system-volume capacity, aggregate network-byte counters, and uptime fields. It intentionally excludes hostname, IP/MAC addresses, process command lines, clipboard, keyboard, camera, microphone, and file content. No background metrics job, telemetry upload, or public endpoint is enabled.
