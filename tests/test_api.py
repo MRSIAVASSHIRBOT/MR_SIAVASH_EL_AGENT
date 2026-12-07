@@ -370,3 +370,27 @@ def test_workspace_rejects_windows_junction_parent_directories(tmp_path):
     }).status_code == 422
     assert secret.read_text(encoding="utf-8") == "outside-data"
     assert not (outside / "created.txt").exists()
+
+
+
+def test_workspace_rejects_dot_empty_and_control_path_components(tmp_path):
+    from el_agent.operations import OperationError, write_text_file
+
+    workspace = tmp_path / "workspace"
+    invalid_paths = (
+        ".",
+        "./notes.txt",
+        "folder/./notes.txt",
+        "folder//notes.txt",
+        "folder/",
+        "bad\\x00name",
+        "bad\\nname",
+        "bad\\tname",
+    )
+
+    for relative_path in invalid_paths:
+        with pytest.raises(OperationError):
+            write_text_file(workspace, relative_path, "must remain inside workspace")
+
+    assert list(workspace.iterdir()) == []
+    assert not (tmp_path / "workspace.elagent-tmp").exists()
