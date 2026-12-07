@@ -41,3 +41,8 @@ Run as the normal desktop user, not elevated administrator. Keep the token priva
 The runtime supervisor manages only the configured scheduler, Hub heartbeat, and explicitly enabled Hub task consumer. Unexpected worker exits use bounded exponential backoff; normal shutdown signals workers and waits for blocking work to finish. Authenticated `GET /v1/runtime` exposes worker state, restart counts, timestamps and exception class names only. Exception messages, local bearer tokens, Hub credentials, environment variables, process command lines, and file contents are not returned.
 
 Android execution snapshots use the existing Keystore-backed AES-GCM store. A process restart restores only safe pending review state; actions already dispatched or waiting for an external resource become `UNKNOWN_OUTCOME` and are never automatically replayed. A supervisor restart is not evidence that an external action succeeded.
+
+
+## Explicit system metrics
+
+System diagnostics are collected only after an authenticated owner request. The snapshot is one-shot and contains bounded OS, aggregate CPU/memory, system-volume capacity, aggregate network-byte counters, and uptime fields. It intentionally excludes hostname, IP/MAC addresses, process command lines, clipboard, keyboard, camera, microphone, and file content. No background metrics job, telemetry upload, or public endpoint is enabled.
