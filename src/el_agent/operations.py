@@ -1,6 +1,7 @@
 """Bounded text workspace and owner-confirmed desktop process operations."""
 from __future__ import annotations
 
+import getpass
 import logging
 import os
 import re
@@ -19,6 +20,37 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 class OperationError(ValueError):
     """A requested local operation is outside the supported safe boundary."""
+
+
+def _account_name(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = _CONTROL.sub("", value).strip()
+    if not cleaned:
+        return None
+    if "\\" in cleaned:
+        cleaned = cleaned.rsplit("\\", 1)[-1]
+    if "@" in cleaned:
+        cleaned = cleaned.split("@", 1)[0]
+    return cleaned.casefold() or None
+
+
+def _current_account_name() -> str:
+    try:
+        current = psutil.Process(os.getpid()).username()
+    except (psutil.Error, OSError):
+        current = getpass.getuser()
+    normalized = _account_name(current)
+    if normalized is None:
+        raise OperationError("Current Windows account identity is unavailable.")
+    return normalized
+
+
+def _is_current_user_process(process: psutil.Process) -> bool:
+    try:
+        return _account_name(process.username()) == _current_account_name()
+    except (psutil.Error, OSError, AttributeError):
+        return False
 
 
 def _is_link_or_reparse_point(path: Path) -> bool:
@@ -152,9 +184,12 @@ def list_user_processes(limit: int = 20) -> list[dict[str, Any]]:
         raise OperationError("Process list limit must be between 1 and 50.")
     rows: list[dict[str, Any]] = []
     try:
-        for process in psutil.process_iter(["pid", "name", "memory_info"]):
+        current_user = _current_account_name()
+        for process in psutil.process_iter(["pid", "name", "memory_info", "username"]):
             try:
                 info = process.info
+                if _account_name(info.get("username")) != current_user:
+                    continue
                 pid = info.get("pid")
                 name = info.get("name")
                 memory = info.get("memory_info")
@@ -182,6 +217,8 @@ def terminate_allowlisted_process(pid: int, expected_name: str, *, owner_confirm
         raise OperationError("Only explicitly supported user applications can be stopped.")
     try:
         process = psutil.Process(pid)
+        if not _is_current_user_process(process):
+            raise PermissionError("Process does not belong to the current Windows user.")
         actual_name = process.name()
         if actual_name.casefold() != expected_name.casefold():
             raise OperationError("Process identity changed; refusing to stop it.")
