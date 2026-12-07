@@ -18,7 +18,7 @@ A device-side companion for the MR_SIAVASH ecosystem. Windows provides the local
 - Schedule one of those app launches up to 30 days ahead.
 - List and cancel pending scheduled tasks.
 - Read and list UTF-8 files inside the dedicated Documents/MR_SIAVASH_EL_AGENT workspace; write and delete require explicit owner confirmation. Paths cannot escape the workspace, symlinks are rejected, and text payloads are limited to 1 MB.
-- List a bounded process inventory without command lines or executable paths; gracefully stop only a small fixed allowlist of user applications after explicit owner confirmation.
+- List a bounded process inventory for the current Windows user only, without command lines or executable paths; gracefully stop only a small fixed allowlist of that user's applications after explicit owner confirmation. The API rechecks account ownership before stopping a process.
 - Desktop control center with task listing/cancellation and ISO-8601 scheduling.
 - A deterministic Persian/English command parser for a small allowlist (e.g. «اسکرین‌شات بگیر» and «برو داخل چت جی پی تی»); unknown commands are rejected.
 - CLI commands so everyday use does not require Swagger or custom scripts.
