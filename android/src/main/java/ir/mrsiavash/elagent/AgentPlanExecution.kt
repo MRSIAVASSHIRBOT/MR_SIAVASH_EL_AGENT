@@ -1,13 +1,16 @@
 package ir.mrsiavash.elagent
 
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class PlanStepState {
     PENDING,
     WAITING_FOR_RESOURCE,
     DISPATCHED,
     COMPLETED,
-    FAILED
+    FAILED,
+    UNKNOWN_OUTCOME
 }
 
 data class PlanStepRecord(
@@ -127,8 +130,8 @@ class AgentPlanExecutionSession(
                     "An external action requires explicit owner verification before completion."
                 }
             }
-            PlanStepState.COMPLETED, PlanStepState.FAILED ->
-                throw IllegalStateException("This step is already in a terminal state.")
+            PlanStepState.COMPLETED, PlanStepState.FAILED, PlanStepState.UNKNOWN_OUTCOME ->
+                throw IllegalStateException("This step is already in a terminal or uncertain state.")
         }
         update(stepId, PlanStepState.COMPLETED, detail)
     }
@@ -146,6 +149,36 @@ class AgentPlanExecutionSession(
     }
 
     fun isComplete(): Boolean = records.values.all { it.state == PlanStepState.COMPLETED }
+
+    /** Serialize the complete execution ledger; callers must store this only in SecureStore. */
+    fun toSnapshot(): JSONObject {
+        val steps = JSONArray()
+        plan.steps.forEach { step ->
+            steps.put(JSONObject().apply {
+                put("id", step.id)
+                put("operation", step.operation.wireName)
+                put("depends_on", JSONArray(step.dependsOn))
+                put("target", step.target ?: JSONObject.NULL)
+                put("text", step.text ?: JSONObject.NULL)
+            })
+        }
+        val recordArray = JSONArray()
+        records.values.forEach { record ->
+            recordArray.put(JSONObject().apply {
+                put("step_id", record.stepId)
+                put("action_id", record.actionId)
+                put("state", record.state.name)
+                put("detail", record.detail)
+            })
+        }
+        return JSONObject().apply {
+            put("schema_version", SNAPSHOT_SCHEMA_VERSION)
+            put("session_id", sessionId)
+            put("summary", plan.summary)
+            put("steps", steps)
+            put("records", recordArray)
+        }
+    }
 
     private fun requireNextRunnable(stepId: String): AgentPlanStep {
         val next = nextRunnableStep()
@@ -169,6 +202,77 @@ class AgentPlanExecutionSession(
 
     companion object {
         const val MAX_DETAIL_CHARS = 300
+        const val SNAPSHOT_SCHEMA_VERSION = 1
+
+        /**
+         * Restore a persisted ledger without replaying work whose outcome may be ambiguous.
+         * DISPATCHED and WAITING_FOR_RESOURCE become UNKNOWN_OUTCOME after process death.
+         */
+        fun restore(snapshot: JSONObject): AgentPlanExecutionSession {
+            require(snapshot.optInt("schema_version", -1) == SNAPSHOT_SCHEMA_VERSION) {
+                "Unsupported execution snapshot version."
+            }
+            val sessionId = snapshot.getString("session_id")
+            val stepsJson = snapshot.getJSONArray("steps")
+            require(stepsJson.length() in 1..AgentPlanParser.MAX_STEPS) {
+                "Persisted execution plan has an invalid step count."
+            }
+            val steps = ArrayList<AgentPlanStep>(stepsJson.length())
+            for (index in 0 until stepsJson.length()) {
+                val item = stepsJson.getJSONObject(index)
+                val dependenciesJson = item.getJSONArray("depends_on")
+                val dependencies = (0 until dependenciesJson.length()).map { dependenciesJson.getString(it) }
+                val target = if (item.isNull("target")) null else item.getString("target")
+                val text = if (item.isNull("text")) null else item.getString("text")
+                steps.add(
+                    AgentPlanStep(
+                        id = item.getString("id"),
+                        operation = AgentOperation.fromWireName(item.getString("operation")),
+                        dependsOn = dependencies,
+                        target = target,
+                        text = text
+                    )
+                )
+            }
+            val session = AgentPlanExecutionSession(
+                AgentPlan(snapshot.getString("summary"), steps),
+                sessionId
+            )
+            val recordsJson = snapshot.getJSONArray("records")
+            require(recordsJson.length() == steps.size) {
+                "Persisted execution ledger does not match its plan."
+            }
+            val seen = linkedSetOf<String>()
+            for (index in 0 until recordsJson.length()) {
+                val item = recordsJson.getJSONObject(index)
+                val stepId = item.getString("step_id")
+                require(stepId in session.records && seen.add(stepId)) {
+                    "Persisted execution ledger contains an unknown or duplicate step."
+                }
+                require(item.getString("action_id") == session.actionIdFor(stepId)) {
+                    "Persisted action identity does not match its execution session."
+                }
+                val persistedState = PlanStepState.valueOf(item.getString("state"))
+                val safeState = when (persistedState) {
+                    PlanStepState.DISPATCHED, PlanStepState.WAITING_FOR_RESOURCE ->
+                        PlanStepState.UNKNOWN_OUTCOME
+                    else -> persistedState
+                }
+                val detail = if (safeState == PlanStepState.UNKNOWN_OUTCOME) {
+                    "وضعیت اقدام پس از توقف برنامه نامشخص است؛ اجرای مجدد مسدود شد"
+                } else {
+                    item.optString("detail", "").take(MAX_DETAIL_CHARS)
+                }
+                session.records[stepId] = PlanStepRecord(
+                    stepId = stepId,
+                    actionId = session.actionIdFor(stepId),
+                    state = safeState,
+                    detail = detail
+                )
+            }
+            require(seen.size == steps.size) { "Persisted execution ledger is incomplete." }
+            return session
+        }
     }
 }
 
