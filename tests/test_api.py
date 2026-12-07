@@ -383,9 +383,9 @@ def test_workspace_rejects_dot_empty_and_control_path_components(tmp_path):
         "folder/./notes.txt",
         "folder//notes.txt",
         "folder/",
-        "bad\\x00name",
-        "bad\\nname",
-        "bad\\tname",
+        "bad\x00name",
+        "bad\nname",
+        "bad\tname",
     )
 
     for relative_path in invalid_paths:
