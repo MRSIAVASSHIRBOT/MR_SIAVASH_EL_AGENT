@@ -22,7 +22,7 @@
 - [x] Owner-initiated single-use device pairing
 - [x] Short-lived scoped credentials, device registry, and revocation
 - [x] Outbound heartbeat and Hub audit correlation
-- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only app.launch consumer; On main, the Windows Python Hub client remains heartbeat-only and a Windows task consumer is not implemented on main; this review branch adds a bounded task consumer that polls only after the owner separately grants an action scope, and screenshot tasks additionally require owner confirmation.
+- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only `app.launch` consumer. Windows has a merged bounded outbound consumer (PR #49) that remains heartbeat-only by default and polls only after the owner separately grants `app.launch` or `screen.capture`; screenshot tasks additionally require owner confirmation.
 - [ ] Live Hub Staging round-trip, credential revocation/expiry, and physical-device acceptance
 - [ ] Shared memory through Hub APIs only
 
@@ -108,7 +108,7 @@ Execution state is intentionally in-memory only in this increment. Persisted aud
 - [x] Unit tests for deadline boundaries, Android task-policy decisions, claim/result parsing, device binding and credential/unpair races.
 - [ ] Live Hub Staging round-trip, revocation/expiry, and physical-device acceptance.
 
-The Windows consumer is staged in this review branch only; it is not merged into main and is not a live Hub Staging acceptance. The local Windows scheduler remains distinct from Hub task relay.
+The Windows consumer is merged into main in PR #49. This source merge does not constitute a live Hub Staging acceptance. The local Windows scheduler remains distinct from Hub task relay.
 
 
 ## Phase inventory audit (2026-11-29)
