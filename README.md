@@ -131,9 +131,10 @@ The Hub API must be deployed and reachable over HTTPS (HTTP is accepted only for
          device_id = "PASTE_DEVICE_ID"
          platform = "windows"
          label = "Windows personal assistant"
-         advertised_capabilities = @("device.heartbeat")
-         # The current Windows Python Hub client supports heartbeat only.
-         # Do not grant app.launch or screen.capture to this Windows client.
+         advertised_capabilities = @("device.heartbeat", "app.launch", "screen.capture")
+         # Least-privilege default: heartbeat only.
+         # Add "app.launch" only when this device should accept fixed app-launch tasks.
+         # Keep "screen.capture" separate; every screenshot task requires confirmation.
          scopes = @("device.heartbeat")
        } | ConvertTo-Json
        $Challenge = Invoke-RestMethod -Uri "$HubUrl/devices/pairing-challenges" -Method Post -Headers @{ Authorization = "Bearer $env:MRHUB_OWNER_TOKEN" } -ContentType "application/json" -Body $Payload
@@ -146,7 +147,9 @@ The Hub API must be deployed and reachable over HTTPS (HTTP is accepted only for
 
        .\.venv\Scripts\el-agent.exe hub-status
 
-Once paired, the Windows client sends minimal heartbeat metadata by default. In this review branch, task polling remains disabled until the owner separately grants app.launch or screen.capture; each screenshot task still requires owner confirmation. Android's consumer is implemented and merged in [PR #25](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_EL_AGENT/pull/25): it claims tasks only after an explicit foreground tap and requires an on-device approve/reject dialog. Android accepts only ChatGPT/browser aliases and never accepts remote screenshots or background launches. Both consumers still require a deployed Hub API, live Staging round-trip, and physical-device acceptance.
+Once paired, the Windows client sends minimal heartbeat metadata. Its task consumer is present on `main`, but remains idle while the device has only the default `device.heartbeat` scope. To enable fixed application launches, create the pairing challenge with both `device.heartbeat` and `app.launch`; the consumer accepts only the fixed aliases Notepad, Calculator, Explorer, browser, and ChatGPT. Grant `screen.capture` only as a separate decision; every screenshot task also requires task-level owner confirmation. The Windows worker never accepts shell commands, arbitrary executable paths, caller-supplied URLs, or general file/process control.
+
+Android's consumer is implemented and merged in [PR #25](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_EL_AGENT/pull/25): it claims tasks only after an explicit foreground tap and requires an on-device approve/reject dialog. Android accepts only ChatGPT/browser aliases and never accepts remote screenshots or background launches. Both consumers still require a deployed Hub API, an owner-approved live pairing/scope round-trip, and physical-device acceptance.
 
 To disconnect, run el-agent unpair to remove local credentials, then revoke the device from the Hub owner device registry using DELETE /devices/{device_id}. Local unpairing alone does not revoke the Hub-side device record. If you later need to pair this installation again after revocation, run el-agent reset-device-id and type RESET; this creates a new device identity without changing any existing Hub audit history.
 
@@ -162,7 +165,7 @@ This startup option runs the loopback-only API in the background; it does not en
 
 ## Security boundaries
 
-- The local API is loopback-only; no inbound remote-control transport is exposed. This branch's Windows Hub consumer is outbound-only, owner-scoped, capability-limited, heartbeat-only by default, and polls only after a separate action-scope grant; screenshot tasks require owner confirmation. Android's task consumer is outbound-only, foreground-only, and gated on explicit on-device approval, Hub deployment and physical-device acceptance.
+- The local API is loopback-only; no inbound remote-control transport is exposed. The Windows Hub consumer on `main` is outbound-only, owner-scoped, capability-limited, heartbeat-only by default, and polls only when `app.launch` or `screen.capture` is explicitly granted. Screenshot tasks require task-level owner confirmation. Android's task consumer is outbound-only, foreground-only, and gated on explicit on-device approval, Hub deployment and physical-device acceptance.
 - Every control endpoint requires bearer authentication.
 - Screenshot capture is explicit and files remain on the local device.
 - Application launch is restricted to fixed aliases; no arbitrary shell, script, executable path, arguments, or caller-supplied URL is executed.
@@ -205,3 +208,14 @@ See docs/ROADMAP.md and docs/SECURITY.md. CI tests Windows and Linux with Python
 ## Status
 
 Windows version 0.2.0 provides owner-initiated Hub pairing, rotating scoped device credentials, local-first text inference, and push-to-talk. This review branch adds a Windows Hub task consumer with explicit action-scope gating, bounded leases, strict completion validation, and no-replay handling; it is not yet merged or Staging-accepted. Android companion preview 0.5.0 includes the merged foreground-only Hub app.launch consumer from PR #25, a reviewed AI planner, optional offline models, and explicit call confirmation. Hub Staging and physical-device acceptance remain pending. A clean Windows 11 installation and live screenshot/application-launch acceptance test are also pending. The scheduled ChatGPT shortcut opens ChatGPT only; it does not send prompts or automate a conversation. Shared memory, browser extension, and cloud scheduling remain planned.
+
+
+## Telegram and four-project integration
+
+The supported control path is **Telegram Bot → Cloudflare signed queue → local EL_AI consumer → scoped HUB API → HUB device-task queue → EL_AGENT**. The Website remains the public information and launch portal; it links to the Telegram Bot and Agent project but does not call private HUB endpoints or keep device credentials in the browser.
+
+- EL_AI and EL_AGENT are paired with HUB as separate clients. Their credentials and scopes are independent; pairing the bot does not pair a device.
+- The bot can list paired device metadata and request a fixed `app.launch` action only through the new scoped Telegram integration contract. It never receives the device bearer token or refresh token.
+- The Telegram client needs the explicit `devices:read` / `devices:run` scopes. HUB additionally checks the owner's `device.registry.read` and `device.app_launch` grants, and the selected device must itself have `app.launch`.
+- Windows and Android claim device tasks through their existing outbound HUB consumers. Android also requires the local foreground approval dialog. A queued task is not proof of execution; inspect the HUB task status and treat ambiguous/expired outcomes as unknown.
+- The companion setup and end-to-end command guide is maintained in [EL_AI's Cloudflare/Hub/EL_AGENT bridge runbook](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_EL_AI/blob/main/docs/operations/cloudflare-local-agent-bridge-runbook.md). This cross-repository feature is delivered through coordinated, reviewable PRs; production pairing and physical-device acceptance are separate owner steps.
