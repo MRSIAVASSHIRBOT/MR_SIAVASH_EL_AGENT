@@ -114,6 +114,35 @@ Use an adapter registry with explicit enable/disable, health checks, versioned c
 
 Each adapter is optional. Missing, revoked, incompatible, or offline integrations degrade to disconnected status; they do not block startup. No shared database credentials or direct cross-repository database access.
 
+## Current Telegram ↔ HUB ↔ device bridge
+
+The four-project integration is deliberately asymmetric:
+
+```text
+Public Website ── public link ──> Telegram Bot (EL_AI)
+                                      │
+                              Cloudflare signed queue
+                                      │
+                            Local EL_AI consumer
+                                      │ scoped paired API
+                                      ▼
+                                  HUB core
+                         policy / grants / audit / queue
+                                      │
+                              outbound task claims
+                                      ▼
+                           EL_AGENT Windows / Android
+```
+
+- The public Website is not an authenticated control plane. It may link to the Bot and public repository/setup information, but it does not hold HUB credentials, query private memory, or directly access device APIs.
+- EL_AI is the Telegram-facing requestor. Its HUB pairing identifies the Telegram account and grants only the explicitly selected integration scopes.
+- EL_AGENT is paired separately as a device identity. A Telegram pairing never implies device pairing; the HUB associates both clients with the same owner but retains distinct credentials, scopes, and audit actors.
+- HUB authorizes the bot's device list and launch request independently: Telegram scope `devices:read` / `devices:run`, owner grants `device.registry.read` / `device.app_launch`, and the selected device's `app.launch` scope are all required.
+- Windows executes only fixed app aliases through its outbound task consumer. Android claims tasks only in the foreground and prompts for local approval. A Telegram request can enqueue an action; it cannot bypass these device-side boundaries.
+- Queue acceptance is not execution evidence. A task may be queued, claimed, reported, expired, cancelled or have an unknown outcome. Never replay a task merely because its result was delayed.
+
+The implementation wiring and operator commands are documented in the EL_AI [Cloudflare/Hub/EL_AGENT bridge runbook](https://github.com/MRSIAVASSHIRBOT/MR_SIAVASH_EL_AI/blob/main/docs/operations/cloudflare-local-agent-bridge-runbook.md). This runtime path still needs owner-controlled pairing, explicit grants, and physical-device acceptance; architecture or CI alone does not establish a live connection.
+
 ## Platform responsibilities
 
 ### Windows
