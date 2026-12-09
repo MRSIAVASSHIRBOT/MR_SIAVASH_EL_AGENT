@@ -105,6 +105,12 @@ def test_termination_checks_current_account_and_allowlisted_name(monkeypatch):
     called = {"terminate": 0, "wait": 0}
 
     class OwnProcess:
+        def create_time(self):
+            return 100.0
+
+        def is_running(self):
+            return True
+
         def username(self):
             return "Siavash"
 
@@ -132,3 +138,38 @@ def test_termination_checks_current_account_and_allowlisted_name(monkeypatch):
         "status": "termination_requested",
     }
     assert called == {"terminate": 1, "wait": 1}
+
+
+def test_account_normalization_rejects_control_characters():
+    assert operations._account_name("WORKSTATION\\\x00Siavash") is None
+
+
+def test_process_termination_rejects_pid_reuse_before_side_effect(monkeypatch):
+    class ReusedProcess:
+        def __init__(self):
+            self.running_checks = 0
+
+        def create_time(self):
+            return 100.0
+
+        def is_running(self):
+            self.running_checks += 1
+            return self.running_checks == 1
+
+        def username(self):
+            return "WORKSTATION\\Siavash"
+
+        def name(self):
+            return "notepad.exe"
+
+        def terminate(self):
+            raise AssertionError("A reused PID must never be terminated")
+
+    process = ReusedProcess()
+    monkeypatch.setattr(operations, "_current_account_name", lambda: "workstation\\siavash")
+    monkeypatch.setattr(operations.psutil, "Process", lambda _pid: process)
+
+    with pytest.raises(operations.OperationError, match="identity changed"):
+        operations.terminate_allowlisted_process(123, "notepad.exe", owner_confirmed=True)
+
+    assert process.running_checks == 2
