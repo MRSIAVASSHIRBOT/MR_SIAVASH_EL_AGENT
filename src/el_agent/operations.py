@@ -25,7 +25,11 @@ class OperationError(ValueError):
 def _account_name(value: object) -> str | None:
     if not isinstance(value, str):
         return None
-    cleaned = _CONTROL.sub("", value).strip()
+    # Reject malformed identities instead of deleting control characters, which
+    # could collapse two distinct process owners into the same normalized name.
+    if _CONTROL.search(value):
+        return None
+    cleaned = value.strip()
     if not cleaned:
         return None
     # Preserve the full principal. Stripping the domain lets DOMAIN_A\\user
@@ -215,10 +219,18 @@ def terminate_allowlisted_process(pid: int, expected_name: str, *, owner_confirm
         raise OperationError("Only explicitly supported user applications can be stopped.")
     try:
         process = psutil.Process(pid)
+        # Capture psutil's process identity before inspecting mutable metadata.
+        # is_running() detects PID reuse by comparing the PID with the cached
+        # creation time; repeat that check immediately before the side effect.
+        process.create_time()
+        if not process.is_running():
+            raise FileNotFoundError("Process no longer exists.")
         if not _is_current_user_process(process):
             raise PermissionError("Process does not belong to the current Windows user.")
         actual_name = process.name()
         if actual_name.casefold() != expected_name.casefold():
+            raise OperationError("Process identity changed; refusing to stop it.")
+        if not process.is_running():
             raise OperationError("Process identity changed; refusing to stop it.")
         process.terminate()
         try:
