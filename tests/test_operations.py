@@ -58,6 +58,7 @@ def test_process_termination_rejects_other_users_process_before_terminate(monkey
         def terminate(self):
             called["terminate"] = True
 
+    monkeypatch.setattr(operations, "_current_account_name", lambda: "siavash")
     monkeypatch.setattr(operations.psutil, "Process", lambda _pid: ForeignProcess())
 
     with pytest.raises(PermissionError, match="current Windows user"):
