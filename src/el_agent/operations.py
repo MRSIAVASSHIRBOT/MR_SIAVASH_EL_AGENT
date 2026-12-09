@@ -28,10 +28,8 @@ def _account_name(value: object) -> str | None:
     cleaned = _CONTROL.sub("", value).strip()
     if not cleaned:
         return None
-    if "\\" in cleaned:
-        cleaned = cleaned.rsplit("\\", 1)[-1]
-    if "@" in cleaned:
-        cleaned = cleaned.split("@", 1)[0]
+    # Preserve the full principal. Stripping the domain lets DOMAIN_A\\user
+    # collide with DOMAIN_B\\user and can expose or target another account's process.
     return cleaned.casefold() or None
 
 
