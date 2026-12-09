@@ -49,6 +49,12 @@ def test_process_termination_rejects_other_users_process_before_terminate(monkey
     called = {"terminate": False}
 
     class ForeignProcess:
+        def create_time(self):
+            return 100.0
+
+        def is_running(self):
+            return True
+
         def username(self):
             return "WORKSTATION\\OtherUser"
 
@@ -76,6 +82,12 @@ def test_process_termination_rejects_other_users_process_before_terminate(monkey
 
 def test_process_ownership_keeps_domain_in_account_identity(monkeypatch):
     class ForeignProcess:
+        def create_time(self):
+            return 100.0
+
+        def is_running(self):
+            return True
+
         def username(self):
             return "OTHERDOMAIN\\Siavash"
 
