@@ -15,7 +15,7 @@ def test_process_inventory_only_returns_processes_for_current_account(monkeypatc
         "pid": 42,
         "name": "notepad.exe",
         "memory_info": SimpleNamespace(rss=1024),
-        "username": "WORKSTATION\\\\Siavash",
+        "username": "WORKSTATION\\Siavash",
     })
     other = SimpleNamespace(info={
         "pid": 43,
@@ -77,7 +77,7 @@ def test_process_termination_rejects_other_users_process_before_terminate(monkey
 def test_process_ownership_keeps_domain_in_account_identity(monkeypatch):
     class ForeignProcess:
         def username(self):
-            return "OTHERDOMAIN\\\\Siavash"
+            return "OTHERDOMAIN\\Siavash"
 
         def name(self):
             raise AssertionError("Process name must not be inspected after account mismatch")
@@ -85,7 +85,7 @@ def test_process_ownership_keeps_domain_in_account_identity(monkeypatch):
         def terminate(self):
             raise AssertionError("A process from another domain must never be terminated")
 
-    monkeypatch.setattr(operations, "_current_account_name", lambda: "WORKSTATION\\\\Siavash")
+    monkeypatch.setattr(operations, "_current_account_name", lambda: "WORKSTATION\\Siavash")
     monkeypatch.setattr(operations.psutil, "Process", lambda _pid: ForeignProcess())
 
     with pytest.raises(PermissionError, match="current Windows user"):
@@ -97,8 +97,8 @@ def test_process_ownership_keeps_domain_in_account_identity(monkeypatch):
 
 
 def test_account_normalization_preserves_domain_and_realm():
-    assert operations._account_name("WORKSTATION\\\\Siavash") == "workstation\\\\siavash"
-    assert operations._account_name("OTHERDOMAIN\\\\Siavash") == "otherdomain\\\\siavash"
+    assert operations._account_name("WORKSTATION\\Siavash") == "workstation\\siavash"
+    assert operations._account_name("OTHERDOMAIN\\Siavash") == "otherdomain\\siavash"
 
 
 def test_termination_checks_current_account_and_allowlisted_name(monkeypatch):
