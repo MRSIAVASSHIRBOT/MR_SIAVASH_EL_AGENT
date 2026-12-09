@@ -113,8 +113,8 @@ def test_account_normalization_preserves_domain_and_realm():
     assert operations._account_name("OTHERDOMAIN\\Siavash") == "otherdomain\\siavash"
 
 
-def test_termination_checks_current_account_and_allowlisted_name(monkeypatch):
-    called = {"terminate": 0, "wait": 0}
+def test_termination_checks_current_account_and_requests_graceful_close(monkeypatch):
+    called = {"close_request": 0, "wait": 0}
 
     class OwnProcess:
         def create_time(self):
@@ -129,13 +129,16 @@ def test_termination_checks_current_account_and_allowlisted_name(monkeypatch):
         def name(self):
             return "notepad.exe"
 
-        def terminate(self):
-            called["terminate"] += 1
-
         def wait(self, timeout):
             called["wait"] += 1
             assert timeout == 2.0
 
+    def request_close(pid):
+        assert pid == 123
+        called["close_request"] += 1
+        return 2
+
+    monkeypatch.setattr(operations, "_request_graceful_close", request_close)
     monkeypatch.setattr(operations.psutil, "Process", lambda _pid: OwnProcess())
 
     result = operations.terminate_allowlisted_process(
@@ -147,9 +150,10 @@ def test_termination_checks_current_account_and_allowlisted_name(monkeypatch):
     assert result == {
         "pid": 123,
         "name": "notepad.exe",
-        "status": "termination_requested",
+        "status": "closed",
+        "windows_notified": 2,
     }
-    assert called == {"terminate": 1, "wait": 1}
+    assert called == {"close_request": 1, "wait": 1}
 
 
 def test_account_normalization_rejects_control_characters():
