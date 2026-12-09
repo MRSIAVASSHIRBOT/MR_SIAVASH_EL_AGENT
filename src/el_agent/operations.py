@@ -210,18 +210,52 @@ def list_user_processes(limit: int = 20) -> list[dict[str, Any]]:
     return rows[:limit]
 
 
+def _request_graceful_close(pid: int) -> int:
+    """Post WM_CLOSE to visible top-level windows owned by an allowlisted process."""
+    if os.name != "nt":
+        raise OperationError("Graceful desktop close requests are supported only on Windows.")
+
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    windows: list[int] = []
+
+    @callback_type
+    def collect_window(hwnd: int, _parameter: int) -> bool:
+        window_pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(window_pid))
+        if window_pid.value == pid and user32.IsWindowVisible(hwnd):
+            windows.append(hwnd)
+        return True
+
+    if not user32.EnumWindows(collect_window, 0):
+        error = ctypes.get_last_error()
+        if error:
+            raise OperationError("Windows could not enumerate application windows.")
+
+    notified = 0
+    for hwnd in windows:
+        if user32.PostMessageW(hwnd, 0x0010, 0, 0):  # WM_CLOSE
+            notified += 1
+    if notified == 0:
+        raise OperationError("No visible application window accepted a graceful close request.")
+    return notified
+
+
 def terminate_allowlisted_process(pid: int, expected_name: str, *, owner_confirmed: bool) -> dict[str, Any]:
+    """Request a graceful close; never force-terminate an application."""
     if not owner_confirmed:
         raise PermissionError("Explicit owner confirmation is required.")
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         raise OperationError("Process ID is invalid.")
     if not isinstance(expected_name, str) or expected_name.casefold() not in TERMINATABLE_APPS:
-        raise OperationError("Only explicitly supported user applications can be stopped.")
+        raise OperationError("Only explicitly supported user applications can be closed.")
     try:
         process = psutil.Process(pid)
-        # Capture psutil's process identity before inspecting mutable metadata.
-        # is_running() detects PID reuse by comparing the PID with the cached
-        # creation time; repeat that check immediately before the side effect.
+        # Process.create_time() establishes psutil's PID identity. is_running()
+        # detects PID reuse before and after ownership/name validation.
         process.create_time()
         if not process.is_running():
             raise FileNotFoundError("Process no longer exists.")
@@ -229,17 +263,34 @@ def terminate_allowlisted_process(pid: int, expected_name: str, *, owner_confirm
             raise PermissionError("Process does not belong to the current Windows user.")
         actual_name = process.name()
         if actual_name.casefold() != expected_name.casefold():
-            raise OperationError("Process identity changed; refusing to stop it.")
+            raise OperationError("Process identity changed; refusing to close it.")
         if not process.is_running():
-            raise OperationError("Process identity changed; refusing to stop it.")
-        process.terminate()
+            raise OperationError("Process identity changed; refusing to close it.")
+        windows_notified = _request_graceful_close(pid)
         try:
             process.wait(timeout=2.0)
         except psutil.TimeoutExpired:
-            raise OperationError("Application did not exit after a graceful stop request.") from None
+            logger.info(
+                "local_operation action=process.graceful_close_requested pid=%d name=%s windows=%d",
+                pid, expected_name.casefold(), windows_notified,
+            )
+            return {
+                "pid": pid,
+                "name": expected_name.casefold(),
+                "status": "close_requested",
+                "windows_notified": windows_notified,
+            }
     except psutil.NoSuchProcess:
         raise FileNotFoundError("Process no longer exists.") from None
     except psutil.AccessDenied:
-        raise PermissionError("Windows denied permission to stop this application.") from None
-    logger.info("local_operation action=process.terminate pid=%d name=%s", pid, expected_name.casefold())
-    return {"pid": pid, "name": expected_name.casefold(), "status": "termination_requested"}
+        raise PermissionError("Windows denied permission to inspect this application.") from None
+    logger.info(
+        "local_operation action=process.closed pid=%d name=%s windows=%d",
+        pid, expected_name.casefold(), windows_notified,
+    )
+    return {
+        "pid": pid,
+        "name": expected_name.casefold(),
+        "status": "closed",
+        "windows_notified": windows_notified,
+    }
