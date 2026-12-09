@@ -22,7 +22,7 @@
 - [x] Owner-initiated single-use device pairing
 - [x] Short-lived scoped credentials, device registry, and revocation
 - [x] Outbound heartbeat and Hub audit correlation
-- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only app.launch consumer; On main, the Windows Python Hub client remains heartbeat-only and a Windows task consumer is not implemented on main; this review branch adds a bounded task consumer that polls only after the owner separately grants an action scope, and screenshot tasks additionally require owner confirmation.
+- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only `app.launch` consumer. Windows has a merged bounded outbound consumer (PR #49), which starts heartbeat-only and polls only after the owner separately grants `app.launch` or `screen.capture`; screenshot tasks additionally require owner confirmation. This branch adds L15-L16 supervision and owner-approved local workspace/process operations.
 - [ ] Live Hub Staging round-trip, credential revocation/expiry, and physical-device acceptance
 - [ ] Shared memory through Hub APIs only
 
@@ -30,6 +30,21 @@
 - [x] Android native companion preview: Kotlin app, Keystore-backed credentials, owner pairing, heartbeat, and allowlisted app launch (Android CI passed; physical-device acceptance pending)
 - [ ] Browser extension with explicit host permissions
 - [ ] Cloud scheduling and online-device coordination
+## Monitoring & recovery (L15)
+
+- [x] Supervise the Windows scheduler, Hub heartbeat, and Hub task-consumer workers.
+- [x] Restart unexpectedly exited workers with bounded exponential backoff.
+- [x] Coordinate worker shutdown through an application stop event.
+- [x] Expose authenticated, sanitized runtime worker diagnostics at `GET /v1/runtime`.
+- [x] Add regression tests for exception recovery, unexpected worker return, clean shutdown, and diagnostics authorization.
+- [x] Persist Android reviewed-plan execution snapshots in the Keystore-backed AES-GCM store; restore safe pending state and convert dispatched/in-flight actions to `UNKNOWN_OUTCOME` without replay.
+- [ ] Validate the exact rebased head with full CI/security/Android matrix and perform physical Windows/Android runtime restart acceptance.
+- [x] Add opt-in, one-shot, read-only system metrics through the authenticated loopback API and CLI; no background collection or automatic upload.
+
+The supervisor is a lifecycle safety net, not proof that an external action succeeded. A worker restart never replays a claimed Hub action; Hub lease expiry remains authoritative for ambiguous remote outcomes.
+
+Automated Windows CI validates the Windows code path and installer syntax, but does not install or exercise this Agent on the owner's physical Windows device. Clean-install, credential-vault, microphone, scheduler restart, and live Hub Staging checks remain physical acceptance gates.
+
 ## Voice intelligence
 - [x] Windows push-to-talk: local Vosk speech-to-text, allowlisted intent routing, and local TTS (4/4 CI matrix jobs pass; physical microphone acceptance pending)
 - [ ] Persian Windows speech voice quality and microphone device acceptance
@@ -108,7 +123,7 @@ Execution state is intentionally in-memory only in this increment. Persisted aud
 - [x] Unit tests for deadline boundaries, Android task-policy decisions, claim/result parsing, device binding and credential/unpair races.
 - [ ] Live Hub Staging round-trip, revocation/expiry, and physical-device acceptance.
 
-The Windows consumer is staged in this review branch only; it is not merged into main and is not a live Hub Staging acceptance. The local Windows scheduler remains distinct from Hub task relay.
+The Windows Hub consumer is merged into main in PR #49. The additional L15-L16 supervision and owner-approved Windows operations in this review branch remain unmerged. Neither the merged consumer nor this branch has passed live Hub Staging, revocation/expiry, or physical-device acceptance. The local Windows scheduler remains distinct from Hub task relay.
 
 
 ## Phase inventory audit (2026-11-29)
