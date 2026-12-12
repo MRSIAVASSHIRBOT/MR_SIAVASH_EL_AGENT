@@ -1,7 +1,7 @@
 # MR_SIAVASH_EL_AGENT phase audit — L0–L19
 
-**Audit date:** 2026-12-10  
-**Repository baseline:** `main` at `eb390be59c5e90a3f5cd68de7d7a32555f757a33`  
+**Audit date:** 2026-12-12  
+**Repository baseline:** `main` at `d0d9dc3be50725c4666a915ac3dceb21b652c836`  
 **Integration status:** Windows Hub task consumer remains merged from PR #49. PR #55 merged the L15 runtime-supervision slice, Android encrypted execution snapshots, and owner-confirmed Windows workspace/process operations. The exact PR head passed CI, Workflow Security Audit and Android build checks before merge. No live Hub Staging or physical-device acceptance is claimed.
 
 ## Assessment rules
