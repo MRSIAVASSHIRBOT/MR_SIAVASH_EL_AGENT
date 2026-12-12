@@ -25,7 +25,7 @@ def test_android_quickstart_records_merged_consumer_and_pending_device_acceptanc
 def test_roadmap_records_merged_windows_consumer_without_claiming_live_acceptance() -> None:
     roadmap = (ROOT / "docs" / "ROADMAP.md").read_text(encoding="utf-8")
     assert "Android Hub task consumer — merged foreground preview" in roadmap
-    assert "Windows has a merged bounded outbound consumer (PR #49)" in roadmap
+    assert "Windows also has a merged bounded outbound consumer (PR #49)" in roadmap
     assert "starts heartbeat-only and polls only after" in roadmap
     assert "L15 runtime-supervision slice and owner-approved Windows workspace/process operations were merged in PR #55" in roadmap
 
@@ -41,8 +41,8 @@ def test_security_docs_preserve_platform_specific_hub_task_boundaries() -> None:
 
 def test_phase_audit_uses_current_main_and_keeps_physical_acceptance_open() -> None:
     audit = (ROOT / "docs" / "PHASE_AUDIT_L0_L19.md").read_text(encoding="utf-8")
-    assert "2026-12-10" in audit
-    assert "eb390be59c5e90a3f5cd68de7d7a32555f757a33" in audit
+    assert "2026-12-12" in audit
+    assert "d0d9dc3be50725c4666a915ac3dceb21b652c836" in audit
     assert "PR #55 merged" in audit
     assert "Physical-device runtime acceptance remains outstanding" in audit
     assert "review branch" not in audit
