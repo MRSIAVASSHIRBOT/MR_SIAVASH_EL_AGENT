@@ -9,7 +9,7 @@ def test_readme_distinguishes_merged_windows_and_android_task_consumers() -> Non
     assert "Pairing is heartbeat-only by default" in readme
     assert "polling starts only after the owner separately grants" in readme
     assert "foreground-only owner-approved Hub `app.launch` consumer" in readme
-    assert "This branch adds L15-L16 runtime supervision and owner-confirmed workspace/process operations" in readme
+    assert "L15 runtime-supervision slice and owner-confirmed Windows workspace/process operations are merged in PR #55" in readme
     assert "Live Hub Staging and physical-device acceptance remain pending" in readme
 
 
@@ -27,7 +27,7 @@ def test_roadmap_records_merged_windows_consumer_without_claiming_live_acceptanc
     assert "Android Hub task consumer — merged foreground preview" in roadmap
     assert "Windows has a merged bounded outbound consumer (PR #49)" in roadmap
     assert "starts heartbeat-only and polls only after" in roadmap
-    assert "additional L15-L16 supervision and owner-approved Windows operations in this review branch remain unmerged" in roadmap
+    assert "L15 runtime-supervision slice and owner-approved Windows workspace/process operations were merged in PR #55" in roadmap
 
 
 def test_security_docs_preserve_platform_specific_hub_task_boundaries() -> None:
@@ -37,3 +37,20 @@ def test_security_docs_preserve_platform_specific_hub_task_boundaries() -> None:
     assert "Windows does not poll until `app.launch` or `screen.capture` is separately granted" in security
     assert "Android's manual foreground-only `app.launch` consumer is also merged on main" in security
     assert "Live Hub Staging, revocation/expiry, and physical-device acceptance remain release gates" in security
+
+
+def test_phase_audit_uses_current_main_and_keeps_physical_acceptance_open() -> None:
+    audit = (ROOT / "docs" / "PHASE_AUDIT_L0_L19.md").read_text(encoding="utf-8")
+    assert "2026-12-10" in audit
+    assert "eb390be59c5e90a3f5cd68de7d7a32555f757a33" in audit
+    assert "PR #55 merged" in audit
+    assert "Physical-device runtime acceptance remains outstanding" in audit
+    assert "review branch" not in audit
+
+
+def test_process_close_security_docs_match_the_wm_close_implementation() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    security = (ROOT / "docs" / "SECURITY.md").read_text(encoding="utf-8")
+    assert "WM_CLOSE" in readme
+    assert "WM_CLOSE" in security
+    assert "force-kill fallback" in security

@@ -22,7 +22,7 @@
 - [x] Owner-initiated single-use device pairing
 - [x] Short-lived scoped credentials, device registry, and revocation
 - [x] Outbound heartbeat and Hub audit correlation
-- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only `app.launch` consumer. Windows Python Hub client remains heartbeat-only by default; Windows has a merged bounded outbound consumer (PR #49), which starts heartbeat-only and polls only after the owner separately grants `app.launch` or `screen.capture`; screenshot tasks additionally require owner confirmation. This branch adds L15-L16 supervision and owner-approved local workspace/process operations.
+- [x] Implement bounded Hub task-dispatch provider API with expiry, idempotency, cancellation, owner-scoped leases, and ambiguous-outcome reconciliation. Android has a merged manual foreground-only `app.launch` consumer. The Windows Python Hub client remains heartbeat-only by default; Windows also has a merged bounded outbound consumer (PR #49), which starts heartbeat-only and polls only after the owner separately grants `app.launch` or `screen.capture`; screenshot tasks additionally require owner confirmation. PR #55 merged the Windows L15 supervision slice and owner-approved local workspace/process operations; physical device acceptance remains open.
 - [ ] Live Hub Staging round-trip, credential revocation/expiry, and physical-device acceptance
 - [ ] Shared memory through Hub APIs only
 
@@ -38,7 +38,8 @@
 - [x] Expose authenticated, sanitized runtime worker diagnostics at `GET /v1/runtime`.
 - [x] Add regression tests for exception recovery, unexpected worker return, clean shutdown, and diagnostics authorization.
 - [x] Persist Android reviewed-plan execution snapshots in the Keystore-backed AES-GCM store; restore safe pending state and convert dispatched/in-flight actions to `UNKNOWN_OUTCOME` without replay.
-- [ ] Validate the exact rebased head with full CI/security/Android matrix and perform physical Windows/Android runtime restart acceptance.
+- [x] Validate the merged PR #55 head with the full CI/security/Android matrix.
+- [ ] Perform physical Windows/Android runtime restart acceptance.
 - [x] Add opt-in, one-shot, read-only system metrics through the authenticated loopback API and CLI; no background collection or automatic upload.
 
 The supervisor is a lifecycle safety net, not proof that an external action succeeded. A worker restart never replays a claimed Hub action; Hub lease expiry remains authoritative for ambiguous remote outcomes.
@@ -123,9 +124,9 @@ Execution state is intentionally in-memory only in this increment. Persisted aud
 - [x] Unit tests for deadline boundaries, Android task-policy decisions, claim/result parsing, device binding and credential/unpair races.
 - [ ] Live Hub Staging round-trip, revocation/expiry, and physical-device acceptance.
 
-The Windows Hub consumer is merged into main in PR #49. The additional L15-L16 supervision and owner-approved Windows operations in this review branch remain unmerged. Neither the merged consumer nor this branch has passed live Hub Staging, revocation/expiry, or physical-device acceptance. The local Windows scheduler remains distinct from Hub task relay.
+The Windows Hub consumer is merged into main in PR #49. The L15 runtime-supervision slice and owner-approved Windows workspace/process operations were merged in PR #55. Neither implementation has passed live Hub Staging, revocation/expiry, or physical-device acceptance. The local Windows scheduler remains distinct from Hub task relay.
 
 
-## Phase inventory audit (2026-11-29)
+## Phase inventory audit (2026-12-10)
 
 See [PHASE_AUDIT_L0_L19.md](PHASE_AUDIT_L0_L19.md) for the evidence-based phase-by-phase status and remaining operational gates. L0 is undefined because no L0 scope was supplied; it is not inferred.
