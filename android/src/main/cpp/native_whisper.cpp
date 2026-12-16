@@ -66,7 +66,7 @@ Java_ir_mrsiavash_elagent_NativeWhisperRuntime_nativeTranscribe(
     params.print_progress = false;
     params.print_realtime = false;
     params.print_timestamps = false;
-    params.language = "fa";
+    params.language = "auto";
     params.max_tokens = 128;
 
     const int result = whisper_full(whisper_model, params, samples, static_cast<int>(count));
