@@ -1,4 +1,5 @@
 import java.net.URL
+import java.io.File
 import java.security.MessageDigest
 
 plugins {
@@ -26,7 +27,7 @@ val downloadWhisperTinyModel by tasks.registering {
         }
         target.parentFile.mkdirs()
         if (target.isFile && sha256(target) == expected) return@doLast
-        val staging = java.io.File(target.parentFile, target.name + ".part")
+        val staging = File(target.parentFile, target.name + ".part")
         try {
             val connection = URL("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin")
                 .openConnection().apply {
