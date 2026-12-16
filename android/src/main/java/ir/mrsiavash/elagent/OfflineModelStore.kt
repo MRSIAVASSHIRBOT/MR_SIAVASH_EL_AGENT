@@ -21,7 +21,9 @@ data class InstalledOfflineModel(
 /** Imports or downloads verified model files into app-private storage. */
 class OfflineModelStore(context: Context) {
     private val appContext = context.applicationContext
-    private val modelDirectory = File(appContext.filesDir, "offline-models")
+    private val modelDirectory = File(appContext.filesDir, "offline-models").apply {
+        runCatching { BundledWhisperInstaller.installIfMissing(appContext) }
+    }
 
     fun installedModels(): List<InstalledOfflineModel> =
         OfflineModelCatalog.all.mapNotNull { spec ->
