@@ -11,7 +11,9 @@ data class OfflineModelSpec(
     val minimumBytes: Long,
     val maximumBytes: Long,
     val expectedMagic: String,
-    val sourcePage: String
+    val sourcePage: String,
+    val expectedSha256: String? = null,
+    val downloadUrl: String? = null
 ) {
     init {
         require(id.matches(Regex("[a-z0-9-]{3,80}")))
@@ -33,8 +35,10 @@ object OfflineModelCatalog {
             fileName = "ggml-tiny.bin",
             minimumBytes = 60 * MIB,
             maximumBytes = 110 * MIB,
-            expectedMagic = "ggml",
-            sourcePage = "https://github.com/ggml-org/whisper.cpp"
+            expectedMagic = "lmgg",
+            sourcePage = "https://github.com/ggml-org/whisper.cpp",
+            expectedSha256 = "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+            downloadUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin"
         ),
         OfflineModelSpec(
             id = "whisper-base-multilingual",
@@ -43,7 +47,7 @@ object OfflineModelCatalog {
             fileName = "ggml-base.bin",
             minimumBytes = 115 * MIB,
             maximumBytes = 190 * MIB,
-            expectedMagic = "ggml",
+            expectedMagic = "lmgg",
             sourcePage = "https://github.com/ggml-org/whisper.cpp"
         ),
         OfflineModelSpec(
