@@ -24,10 +24,8 @@ import android.widget.TextView
 import java.util.concurrent.Executors
 
 /**
- * Owner-facing offline model import screen.
- *
- * Whisper models are currently import-only. The Qwen model can use the optional
- * llama.cpp native runtime when the device has sufficient available memory.
+ * Owner-facing offline model management screen.
+ * Whisper Tiny can be downloaded directly into app-private storage.
  */
 class OfflineModelsActivity : Activity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -68,6 +66,12 @@ class OfflineModelsActivity : Activity() {
             text = "موتورهای آفلاین آمادهٔ آزمایش‌اند. میکروفون فقط پس از فشردن دکمه و اعطای مجوز فعال می‌شود؛ ضبط حداکثر ۸ ثانیه است."
             textSize = 13f
             setTextColor(Color.rgb(255, 205, 120))
+        }, params())
+
+        content.addView(Button(this).apply {
+            text = "دریافت خودکار Whisper Tiny · فارسی و انگلیسی"
+            isAllCaps = false
+            setOnClickListener { confirmAndDownloadWhisperTiny() }
         }, params())
 
         OfflineModelCatalog.all.forEach { spec ->
@@ -185,12 +189,16 @@ class OfflineModelsActivity : Activity() {
         if (requestCode != REQUEST_MODEL_FILE) return
         val modelId = pendingModelId
         pendingModelId = null
-        val uri: Uri = data?.data ?: run {
+        if (resultCode != RESULT_OK) {
             status.text = "انتخاب فایل لغو شد؛ تغییری انجام نشد."
             return
         }
-        if (resultCode != RESULT_OK || modelId == null) {
-            status.text = "انتخاب فایل کامل نشد؛ تغییری انجام نشد."
+        if (modelId == null) {
+            status.text = "شناسهٔ مدل انتخاب‌شده معتبر نیست."
+            return
+        }
+        val uri: Uri = data?.data ?: run {
+            status.text = "فایل انتخاب‌شده از انتخاب‌گر دریافت نشد."
             return
         }
 
@@ -206,6 +214,46 @@ class OfflineModelsActivity : Activity() {
                 refreshStatus()
             }
         }
+    }
+
+    private fun confirmAndDownloadWhisperTiny() {
+        val modelId = "whisper-tiny-multilingual"
+        if (modelStore.isInstalled(modelId)) {
+            status.text = "Whisper Tiny از قبل نصب است و آمادهٔ استفاده است."
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("دریافت مدل چندزبانهٔ Whisper")
+            .setMessage("مدل رسمی حدود ۷۴ MiB حجم دارد. پس از دریافت، فارسی و انگلیسی به‌صورت آفلاین تشخیص داده می‌شوند. برای جلوگیری از مصرف ناخواستهٔ اینترنت، دریافت فقط پس از تأیید تو آغاز می‌شود.")
+            .setNegativeButton("فعلاً نه", null)
+            .setPositiveButton("دریافت مدل") { _, _ ->
+                status.text = "در حال اتصال امن به منبع رسمی و دریافت مدل…"
+                ioExecutor.execute {
+                    val result = runCatching {
+                        modelStore.downloadModel(modelId) { downloaded, total ->
+                            val progress = if (total > 0) {
+                                "دریافت مدل: ${formatBytes(downloaded)} از ${formatBytes(total)}"
+                            } else {
+                                "دریافت مدل: ${formatBytes(downloaded)}"
+                            }
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) status.text = progress
+                            }
+                        }
+                    }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            result.onSuccess { installed ->
+                                status.text = "Whisper Tiny با موفقیت دریافت و صحت آن تأیید شد.\nحجم: ${formatBytes(installed.sizeBytes)}\nاکنون می‌توانی از «صحبت با سیا» استفاده کنی."
+                            }.onFailure { error ->
+                                status.text = "دریافت مدل ناموفق بود: ${error.message ?: "خطای نامشخص"}"
+                            }
+                            refreshStatus()
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun requestWhisperPermission(modelId: String) {
