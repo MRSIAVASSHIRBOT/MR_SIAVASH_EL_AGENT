@@ -20,8 +20,24 @@ class VoiceIntentResolverTest {
         assertEquals("browser", VoiceIntentResolver.resolve("مرورگر را باز کن"))
     }
 
+    @Test fun resolvesColloquialBrowserWithWakePrefix() {
+        assertEquals("browser", VoiceIntentResolver.resolve("سیا، مرورگر رو باز کن"))
+    }
+
     @Test fun resolvesEnglishBrowserPhrase() {
         assertEquals("browser", VoiceIntentResolver.resolve("open browser"))
+    }
+
+    @Test fun resolvesPersianFatherCallPhrases() {
+        assertEquals("call_father", VoiceIntentResolver.resolve("با پدر تماس بگیر"))
+        assertEquals("call_father", VoiceIntentResolver.resolve("سیا، به بابا زنگ بزن"))
+    }
+
+    @Test fun resolvesUsefulLocalDeviceQueries() {
+        assertEquals("time", VoiceIntentResolver.resolve("سیا ساعت چنده"))
+        assertEquals("date", VoiceIntentResolver.resolve("امروز چندمه"))
+        assertEquals("weekday", VoiceIntentResolver.resolve("امروز چه روزیه"))
+        assertEquals("battery", VoiceIntentResolver.resolve("باتری چقدره"))
     }
 
     @Test fun rejectsUnknownAndAmbiguousCommands() {
