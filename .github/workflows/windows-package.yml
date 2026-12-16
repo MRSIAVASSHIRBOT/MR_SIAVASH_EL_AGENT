@@ -1,0 +1,45 @@
+name: Windows Install Bundle
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-package-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Build wheel and source bundle
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip build
+          New-Item -ItemType Directory -Force dist | Out-Null
+          python -m build --wheel --outdir dist
+          git archive --format=zip --output=dist/MR_SIAVASH_EL_AGENT-Windows-Source.zip HEAD
+      - name: Install wheel and verify CLI entry point
+        shell: pwsh
+        run: |
+          $wheel = Get-ChildItem dist -Filter "*.whl" | Select-Object -First 1
+          if (-not $wheel) { throw "Wheel build produced no artifact." }
+          python -m pip install $wheel.FullName
+          el-agent --help
+      - name: Upload Windows install bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mr-siavash-el-agent-windows-install
+          path: |
+            dist/MR_SIAVASH_EL_AGENT-Windows-Source.zip
+            dist/*.whl
+          if-no-files-found: error
+          retention-days: 14
