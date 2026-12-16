@@ -35,6 +35,17 @@ The local API exposes these owner-confirmed operations to trusted clients. The T
 
 ## Install
 
+### Install from the verified Windows CI bundle
+
+1. Download and extract the `mr-siavash-el-agent-windows-install.zip` artifact.
+2. Inside it, extract `MR_SIAVASH_EL_AGENT-Windows-Source.zip` into a folder.
+3. Open PowerShell in that extracted source folder and run:
+
+       Set-ExecutionPolicy -Scope Process Bypass
+       .\\install.ps1
+
+The bundle also includes the built `.whl` package. The supported first-run path above uses the source installer so it can create the virtual environment, install dependencies, initialize the local token, and create the desktop shortcut.
+
 Open PowerShell in the downloaded/cloned repository directory:
 
     Set-ExecutionPolicy -Scope Process Bypass
@@ -217,8 +228,8 @@ The APK is written to `android/build/outputs/apk/debug/android-debug.apk` (the e
     python -m pip install -e ".[dev]"
     python -m pytest
 
-See docs/ROADMAP.md and docs/SECURITY.md. CI tests Windows and Linux with Python 3.11 and 3.12.
+See docs/ROADMAP.md and docs/SECURITY.md. CI tests Windows and Linux with Python 3.11, 3.12, 3.13 and 3.14.
 
 ## Status
 
-Windows version 0.2.0 provides owner-initiated Hub pairing, rotating scoped device credentials, local-first text inference, and push-to-talk. The Windows Hub task consumer is merged on main in PR #49. PR #55 merged the L15 runtime-supervision slice and owner-confirmed Windows workspace/process operations. Exact-head CI, security and Android build checks passed before merge; physical Windows/Android and live Hub Staging acceptance remain pending. Android companion preview 0.5.0 includes the merged foreground-only Hub `app.launch` consumer from PR #25, a reviewed AI planner, optional offline models, and explicit call confirmation. Hub Staging and physical-device acceptance remain pending.
+Windows version 0.2.0 provides owner-initiated Hub pairing, rotating scoped device credentials, local-first text inference, and push-to-talk. The Windows install bundle is built and its CLI entry point is verified by the main-branch CI workflow. The Windows Hub task consumer is merged on main in PR #49. PR #55 merged the L15 runtime-supervision slice and owner-confirmed Windows workspace/process operations. Exact-head CI, security and Android build checks passed before merge; physical Windows/Android and live Hub Staging acceptance remain pending. Android companion preview 0.5.0 includes the merged foreground-only Hub `app.launch` consumer from PR #25, a reviewed AI planner, optional offline models, and explicit call confirmation. Hub Staging and physical-device acceptance remain pending.
