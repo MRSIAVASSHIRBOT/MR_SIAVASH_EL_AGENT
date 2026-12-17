@@ -69,7 +69,7 @@ object VoiceIntentResolver {
         if (command.isEmpty() || command.length > 160) return null
 
         return when {
-            command in fatherCallPhrases -> "call_father"
+            command in fatherCallPhrases && hasWakeWord(transcript) -> "call_father"
             command in browserPhrases -> "browser"
             command in chatPhrases -> "chatgpt"
             command in timePhrases || command.matches(Regex("^(الان )?ساعت چند(ه| است| هست| هستش)$")) -> "time"
@@ -77,6 +77,21 @@ object VoiceIntentResolver {
             command in weekdayPhrases || command.matches(Regex("^امروز چند\\s*شنبه( است| هست| هستش)?$")) -> "weekday"
             command in batteryPhrases -> "battery"
             else -> null
+        }
+    }
+
+    private fun hasWakeWord(transcript: String): Boolean {
+        val raw = transcript.lowercase(Locale.ROOT)
+            .replace("ي", "ی")
+            .replace("ى", "ی")
+            .replace("‌", " ")
+            .trim()
+        return listOf("سیا", "سيا", "سیاوش", "sia").any { prefix ->
+            raw == prefix ||
+                raw.startsWith("$prefix ") ||
+                raw.startsWith("$prefix،") ||
+                raw.startsWith("$prefix,") ||
+                raw.startsWith("$prefix:")
         }
     }
 
