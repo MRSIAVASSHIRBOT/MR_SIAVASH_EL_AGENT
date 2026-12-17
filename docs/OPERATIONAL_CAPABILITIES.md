@@ -48,3 +48,13 @@ The Android build uses explicit owner-controlled access paths. It does not reque
 - Manage-all-files access is not requested: it is not needed for the current file picker, and it still cannot access other apps' private directories.
 
 All sensitive previews are local-only. Any future capability that transmits contact, notification, location, media, or screen content must get its own explicit disclosure and opt-in.
+
+
+### Local reminders (Android preview)
+- Explicit Persian/English relative reminders are parsed only when addressed to the local wake word.
+- Reminders are stored in the app's private local preferences and scheduled with inexact, power-aware alarms.
+- The owner can list reminders or cancel all after an explicit confirmation.
+- Notification permission is requested when a reminder is created; if permission is later revoked, the reminder remains stored and is rescheduled when the app returns to the foreground.
+- Android reboot and package-replacement broadcasts restore pending schedules. Delivery timing is approximate and subject to Android power policy.
+- Reminder phrases are limited to one minute through seven days and 120 characters. This is not a guaranteed exact alarm service.
+- Launcher branding uses a custom adaptive EL monogram in the Android launcher resources.

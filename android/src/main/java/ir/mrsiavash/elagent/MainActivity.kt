@@ -1768,12 +1768,12 @@ class MainActivity : Activity() {
             .onSuccess { entry ->
                 val whenText = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale("fa", "IR"))
                     .format(Date(entry.triggerAtMillis))
-                val message = "یادآوری ثبت شد: «\${entry.message}»؛ حدوداً در $whenText به تو اعلان می‌دهم."
+                val message = "یادآوری ثبت شد: «${entry.message}»؛ حدوداً در $whenText به تو اعلان می‌دهم."
                 setStatus(message)
                 voiceController.speak("یادآوری ثبت شد.")
             }
             .onFailure { error ->
-                val message = "ثبت یادآوری ناموفق بود: \${error.message ?: "خطای نامشخص"}"
+                val message = "ثبت یادآوری ناموفق بود: ${error.message ?: "خطای نامشخص"}"
                 setStatus(message)
                 voiceController.speak(message)
             }
@@ -1790,7 +1790,7 @@ class MainActivity : Activity() {
         val formatter = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale("fa", "IR"))
         val text = entries.joinToString("\\n\\n") { entry ->
             val time = formatter.format(Date(entry.triggerAtMillis))
-            "• \${entry.message}\\n$time"
+            "• ${entry.message}\\n$time"
         }
         AlertDialog.Builder(this)
             .setTitle("یادآوری‌های فعال")
@@ -1798,7 +1798,7 @@ class MainActivity : Activity() {
             .setPositiveButton("بستن", null)
             .setNeutralButton("لغو همه") { _, _ -> confirmCancelAllReminders() }
             .show()
-        setStatus("\${entries.size} یادآوری فعال ثبت شده است.")
+        setStatus("${entries.size} یادآوری فعال ثبت شده است.")
     }
 
     private fun confirmCancelAllReminders() {
@@ -2243,6 +2243,12 @@ class MainActivity : Activity() {
         activityInForeground = true
         if (::fatherContactStatus.isInitialized) fatherContactStatus.text = fatherContactSummary()
         refreshAccessStatus()
+        runCatching { ReminderManager(this).rescheduleAfterBoot() }
+            .onFailure { setStatus("بازیابی یادآوری‌ها انجام نشد: " + (it.message ?: "خطای نامشخص")) }
+        if (intent?.action == ReminderManager.ACTION_OPEN_REMINDERS) {
+            setIntent(Intent(intent).apply { action = null })
+            window.decorView.post { showReminders() }
+        }
         updateExecutionUi()
     }
 

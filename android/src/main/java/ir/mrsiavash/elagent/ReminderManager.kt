@@ -85,30 +85,31 @@ class ReminderManager(context: Context) {
 
     internal fun deliver(id: String): ScheduledReminder? {
         val entry = listUpcoming().firstOrNull { it.id == id } ?: return null
-        if (canPostNotifications()) {
-            ensureNotificationChannel(appContext)
-            val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val openIntent = Intent(appContext, MainActivity::class.java).apply {
-                action = ACTION_OPEN_REMINDERS
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val contentIntent = PendingIntent.getActivity(
-                appContext,
-                entry.id.hashCode(),
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val notification = Notification.Builder(appContext, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("یادآوری سیا")
-                .setContentText(entry.message)
-                .setStyle(Notification.BigTextStyle().bigText(entry.message))
-                .setContentIntent(contentIntent)
-                .setAutoCancel(true)
-                .setCategory(Notification.CATEGORY_REMINDER)
-                .build()
-            manager.notify(entry.id.hashCode(), notification)
+        // Preserve the reminder if notification access was revoked after creation.
+        if (!canPostNotifications()) return null
+
+        ensureNotificationChannel(appContext)
+        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val openIntent = Intent(appContext, MainActivity::class.java).apply {
+            action = ACTION_OPEN_REMINDERS
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
+        val contentIntent = PendingIntent.getActivity(
+            appContext,
+            entry.id.hashCode(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(appContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("یادآوری سیا")
+            .setContentText(entry.message)
+            .setStyle(Notification.BigTextStyle().bigText(entry.message))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .build()
+        manager.notify(entry.id.hashCode(), notification)
         remove(entry.id)
         return entry
     }
@@ -131,7 +132,7 @@ class ReminderManager(context: Context) {
     private fun pendingIntentFor(entry: ScheduledReminder, extraFlags: Int): PendingIntent? {
         val intent = Intent(appContext, ReminderAlarmReceiver::class.java).apply {
             action = ACTION_FIRE_REMINDER
-            data = Uri.parse("elagent://reminder/\${entry.id}")
+            data = Uri.parse("elagent://reminder/${entry.id}")
             putExtra(EXTRA_REMINDER_ID, entry.id)
         }
         return PendingIntent.getBroadcast(
