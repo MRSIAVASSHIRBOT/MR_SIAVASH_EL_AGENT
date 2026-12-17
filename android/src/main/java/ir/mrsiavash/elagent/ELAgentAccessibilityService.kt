@@ -19,7 +19,7 @@ class ELAgentAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() {
-        AccessibilityRuntime.detach(this)
+        // The system can temporarily interrupt a connected service; keep the runtime binding.
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {

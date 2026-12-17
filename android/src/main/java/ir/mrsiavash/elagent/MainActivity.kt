@@ -1913,14 +1913,14 @@ class MainActivity : Activity() {
 
     private fun stateLabel(granted: Boolean): String = if (granted) "فعال" else "غیرفعال"
 
-    private fun showRecentNotifications() {
+    private fun showRecentNotifications(): String {
         if (!isNotificationListenerEnabled()) {
             showOwnerDisclosure(
                 "فعال‌سازی دسترسی اعلان‌ها",
                 "اعلان‌ها ممکن است حاوی پیام خصوصی باشند. EL_AGENT فقط پس از فرمان تو پیش‌نمایش آخرین اعلان‌ها را روی همین گوشی نشان می‌دهد و آن‌ها را به مدل یا Hub نمی‌فرستد.",
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             )
-            return
+            return "برای دیدن اعلان‌ها، دسترسی اعلان‌ها را در تنظیمات Android فعال کن."
         }
         val items = LocalNotificationCache.recent()
         val message = if (items.isEmpty()) {
@@ -1936,6 +1936,7 @@ class MainActivity : Activity() {
             .setPositiveButton("بستن", null)
             .setNeutralButton("پاک‌کردن پیش‌نمایش‌ها") { _, _ -> LocalNotificationCache.clear(); setStatus("پیش‌نمایش‌های موقت اعلان پاک شدند.") }
             .show()
+        return "اعلان‌های اخیر در پنجرهٔ محلی نمایش داده شدند."
     }
 
     private fun appSearchTerms(target: String): List<String> {
