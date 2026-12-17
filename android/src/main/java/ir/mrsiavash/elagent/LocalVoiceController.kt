@@ -23,7 +23,8 @@ class LocalVoiceController(
     private val activity: Activity,
     private val onStatus: (String) -> Unit,
     private val onTranscript: (String) -> Unit,
-    private val onFinished: () -> Unit
+    private val onFinished: () -> Unit,
+    private val onPartialTranscript: (String) -> Unit = {}
 ) : RecognitionListener, TextToSpeech.OnInitListener {
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = TextToSpeech(activity, this)
@@ -248,7 +249,7 @@ class LocalVoiceController(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             }
             recognizer?.startListening(intent)
             mainHandler.removeCallbacks(recognizerTimeout)
@@ -331,7 +332,12 @@ class LocalVoiceController(
         else onTranscript(text)
     }
 
-    override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
+    override fun onPartialResults(partialResults: android.os.Bundle?) {
+        if (cancelled || closed) return
+        val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            ?.firstOrNull()?.trim().orEmpty()
+        if (text.isNotBlank()) onPartialTranscript(text)
+    }
     override fun onBufferReceived(buffer: ByteArray?) = Unit
     override fun onRmsChanged(rmsdB: Float) = Unit
     override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit

@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private val plannerExecutor = Executors.newSingleThreadExecutor()
     private lateinit var store: SecureStore
     private lateinit var status: TextView
+    private lateinit var transcriptView: TextView
     private lateinit var fatherContactStatus: TextView
     private lateinit var hubUrl: EditText
     private lateinit var pairingCode: EditText
@@ -270,6 +271,24 @@ class MainActivity : Activity() {
             setOnClickListener { toggleVoice() }
         }
         root.addView(voiceButton, buttonParams())
+        root.addView(TextView(this).apply {
+            text = "متن گفتار تشخیص‌داده‌شده"
+            textSize = 13f
+            setTextColor(Color.rgb(95, 202, 176))
+        }, fieldParams())
+        transcriptView = TextView(this).apply {
+            text = "هنوز گفتاری ثبت نشده است."
+            textSize = 15f
+            setTextColor(Color.rgb(232, 238, 248))
+            setTextIsSelectable(true)
+            setPadding(16, 14, 16, 14)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(23, 32, 47))
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(40, 53, 73))
+            }
+        }
+        root.addView(transcriptView, fieldParams())
         root.addView(Button(this).apply {
             text = "📞  تماس سریع با پدر"
             textSize = 15f
@@ -460,7 +479,7 @@ class MainActivity : Activity() {
             }
         }
         root.addView(status, fieldParams())
-        voiceController = LocalVoiceController(this, ::setStatus, ::handleVoiceTranscript, ::finishVoiceUi)
+        voiceController = LocalVoiceController(this, ::setStatus, ::handleVoiceTranscript, ::finishVoiceUi, ::handleVoicePartialTranscript)
         if (HubClient(store).isPaired()) {
             setStatus("Paired with Hub. Periodic heartbeat is scheduled.")
             scheduleHeartbeat()
@@ -1052,13 +1071,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun handleVoicePartialTranscript(transcript: String) {
+        if (::transcriptView.isInitialized && transcript.isNotBlank()) {
+            transcriptView.text = "در حال تشخیص: " + transcript
+        }
+    }
+
     private fun handleVoiceTranscript(transcript: String) {
         voiceActive = false
-        voiceButton.text = "شروع فرمان صوتی (محلی)"
-        setStatus("متن تشخیص‌داده‌شده: " + transcript)
+        if (::voiceButton.isInitialized) {
+            voiceButton.isEnabled = true
+            voiceButton.text = "🎙  صحبت با سیا"
+        }
+        if (::transcriptView.isInitialized) transcriptView.text = transcript
         val alias = VoiceIntentResolver.resolve(transcript)
         if (alias == null) {
-            val message = "این فرمان در فهرست مجاز نیست؛ هیچ عملیاتی اجرا نشد."
+            if (::plannerRequest.isInitialized) plannerRequest.setText(transcript)
+            val message = "متن گفتار ثبت شد، اما فرمان دستگاهی مشخصی پیدا نشد. متن در کادر برنامه‌ریز قرار گرفت تا آن را بررسی کنی؛ هیچ اقدام ناشناخته‌ای خودکار اجرا نشد."
             setStatus(message)
             voiceController.speak(message)
             return
@@ -1072,17 +1101,30 @@ class MainActivity : Activity() {
                 }
             return
         }
-        runCatching { launchAllowlisted(alias) }
-            .onSuccess {
-                val message = if (alias == "chatgpt") "ChatGPT باز شد." else "مرورگر باز شد."
-                setStatus(message)
-                voiceController.speak(message)
+        runCatching {
+            when (alias) {
+                "time" -> "ساعت فعلی: " + java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date())
+                "date" -> "تاریخ امروز: " + java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("fa", "IR")).format(java.util.Date())
+                "weekday" -> "امروز: " + java.text.SimpleDateFormat("EEEE", java.util.Locale("fa", "IR")).format(java.util.Date())
+                "battery" -> {
+                    val level = (getSystemService(BATTERY_SERVICE) as android.os.BatteryManager)
+                        .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    if (level in 0..100) "شارژ باتری: " + level + " درصد" else "وضعیت شارژ باتری در دسترس نیست."
+                }
+                else -> {
+                    launchAllowlisted(alias)
+                    if (alias == "chatgpt") "درخواست بازکردن ChatGPT به Android ارسال شد."
+                    else "درخواست بازکردن مرورگر به Android ارسال شد."
+                }
             }
-            .onFailure {
-                val message = "اجرای فرمان ناموفق بود: " + (it.message ?: "خطای نامشخص")
-                setStatus(message)
-                voiceController.speak(message)
-            }
+        }.onSuccess { message ->
+            setStatus(message)
+            voiceController.speak(message)
+        }.onFailure {
+            val message = "اجرای فرمان ناموفق بود: " + (it.message ?: "خطای نامشخص")
+            setStatus(message)
+            voiceController.speak(message)
+        }
     }
 
     private fun chooseFatherContact(forImmediateCall: Boolean = false) {
