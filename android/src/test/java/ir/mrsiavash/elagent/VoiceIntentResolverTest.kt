@@ -40,6 +40,20 @@ class VoiceIntentResolverTest {
         assertEquals("battery", VoiceIntentResolver.resolve("باتری چقدره"))
     }
 
+    @Test fun extractsAssistantQuestionsFromPersianAndEnglishCommands() {
+        assertEquals("پایتون چیه", VoiceIntentResolver.extractAssistantQuestion("سیا، از دستیار بپرس پایتون چیه"))
+        assertEquals("پایتون چیه", VoiceIntentResolver.extractAssistantQuestion("ازش دستیار بپرس که پایتون چیه"))
+        assertEquals("what is Python", VoiceIntentResolver.extractAssistantQuestion("Sia, ask assistant what is Python?"))
+        assertEquals(null, VoiceIntentResolver.extractAssistantQuestion("سیا، مرورگر رو باز کن"))
+        assertEquals(null, VoiceIntentResolver.extractAssistantQuestion("از دستیار بپرس"))
+    }
+
+    @Test fun resolvesFlexiblePersianTimeAndWeekdayPhrases() {
+        assertEquals("time", VoiceIntentResolver.resolve("سیا، الان ساعت چند هستش؟"))
+        assertEquals("weekday", VoiceIntentResolver.resolve("سیا امروز چند شنبه هستش؟"))
+        assertEquals("date", VoiceIntentResolver.resolve("سیا، تاریخ امروز چیه؟"))
+    }
+
     @Test fun rejectsUnknownAndAmbiguousCommands() {
         assertEquals(null, VoiceIntentResolver.resolve("برنامه تنظیمات را باز کن"))
         assertEquals(null, VoiceIntentResolver.resolve("ChatGPT and browser"))
