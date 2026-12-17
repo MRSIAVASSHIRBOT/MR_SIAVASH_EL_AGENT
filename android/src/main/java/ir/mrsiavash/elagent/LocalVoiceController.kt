@@ -289,24 +289,40 @@ class LocalVoiceController(
     }
 
     fun speak(message: String) {
+        val safeMessage = message.trim().take(1_800)
+        if (safeMessage.isBlank()) return
         if (ttsReady && !closed) {
-            tts?.speak(message.take(240), TextToSpeech.QUEUE_FLUSH, null, "el-agent-local-reply")
+            tts?.speak(safeMessage, TextToSpeech.QUEUE_FLUSH, null, "el-agent-local-reply")
         } else {
-            onStatus(message)
+            onStatus("پاسخ آماده است، اما صدای فارسی روی این دستگاه در دسترس نیست: " + safeMessage.take(220))
         }
     }
 
     override fun onInit(status: Int) {
         if (closed || status != TextToSpeech.SUCCESS) return
-        val offlinePersianVoice = tts?.voices?.firstOrNull {
-            it.locale.language == Locale("fa").language && !it.isNetworkConnectionRequired
+        val persianVoices = tts?.voices.orEmpty().filter {
+            it.locale.language == Locale("fa").language
         }
-        if (offlinePersianVoice != null) {
-            tts?.voice = offlinePersianVoice
+        val selectedVoice = persianVoices.firstOrNull { !it.isNetworkConnectionRequired }
+            ?: persianVoices.firstOrNull()
+        if (selectedVoice != null) {
+            tts?.voice = selectedVoice
+            tts?.setSpeechRate(0.94f)
             ttsReady = true
+            if (selectedVoice.isNetworkConnectionRequired) {
+                onStatus("صدای فارسی آماده است؛ این صدای سیستم برای تولید گفتار ممکن است به اینترنت نیاز داشته باشد.")
+            }
+            return
+        }
+
+        val languageStatus = runCatching { tts?.setLanguage(Locale("fa", "IR")) }
+            .getOrNull() ?: TextToSpeech.LANG_MISSING_DATA
+        ttsReady = languageStatus >= TextToSpeech.LANG_AVAILABLE
+        if (ttsReady) {
+            tts?.setSpeechRate(0.94f)
+            onStatus("موتور گفتار فارسی دستگاه آماده شد.")
         } else {
-            ttsReady = false
-            onStatus("صدای فارسی آفلاین نصب نیست؛ پاسخ فقط به‌صورت متنی نمایش داده می‌شود.")
+            onStatus("صدای فارسی در موتور گفتار دستگاه نصب نیست؛ پاسخ‌ها فعلاً متنی نمایش داده می‌شوند.")
         }
     }
 
