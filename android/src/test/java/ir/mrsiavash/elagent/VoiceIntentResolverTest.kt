@@ -24,6 +24,14 @@ class VoiceIntentResolverTest {
         assertEquals("browser", VoiceIntentResolver.resolve("سیا، مرورگر رو باز کن"))
     }
 
+    @Test fun resolvesNaturalBrowserAndChatGptVariations() {
+        assertEquals("browser", VoiceIntentResolver.resolve("سیا، اینترنت رو اجرا کن"))
+        assertEquals("browser", VoiceIntentResolver.resolve("باز کن مرورگر"))
+        assertEquals("browser", VoiceIntentResolver.resolve("open the web browser"))
+        assertEquals("chatgpt", VoiceIntentResolver.resolve("سیا، چت جی پی تی رو باز کن"))
+        assertEquals("chatgpt", VoiceIntentResolver.resolve("launch Chat GPT"))
+    }
+
     @Test fun resolvesEnglishBrowserPhrase() {
         assertEquals("browser", VoiceIntentResolver.resolve("open browser"))
     }
