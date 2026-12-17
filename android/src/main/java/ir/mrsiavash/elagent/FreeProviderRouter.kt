@@ -135,7 +135,12 @@ internal object ProviderHttp {
         throw ProviderRequestException(provider, kind, diagnostic, retryAfter)
     }
 
-    fun parseChatCompletionText(provider: FreeProviderId, raw: String): String {
+    fun parseChatCompletionText(
+        provider: FreeProviderId,
+        raw: String,
+        maxChars: Int = 16_000
+    ): String {
+        require(maxChars in 1..16_384)
         val parsed = runCatching { JSONObject(raw) }.getOrElse {
             throw ProviderRequestException(provider, ProviderFailureKind.INVALID_RESPONSE, "پاسخ سرویس JSON معتبر نیست.")
         }
@@ -154,7 +159,7 @@ internal object ProviderHttp {
         if (content.isEmpty()) {
             throw ProviderRequestException(provider, ProviderFailureKind.INVALID_RESPONSE, "مدل خروجی متنی تولید نکرد.")
         }
-        return content.take(6_000)
+        return content.take(maxChars)
     }
 
     fun parseChatCompletion(provider: FreeProviderId, raw: String): String {
@@ -219,7 +224,7 @@ class OpenRouterFreePlanProvider(
         ProviderHttp.parseChatCompletion(id, complete(systemPrompt, userPrompt, 1_800))
 
     override fun answer(systemPrompt: String, userPrompt: String): String =
-        ProviderHttp.parseChatCompletionText(id, complete(systemPrompt, userPrompt, 700))
+        ProviderHttp.parseChatCompletionText(id, complete(systemPrompt, userPrompt, 700), maxChars = 6_000)
 
     companion object {
         const val DEFAULT_MODEL = "openrouter/free"
@@ -288,7 +293,7 @@ class GeminiFreePlanProvider(
             if (text.isEmpty()) {
                 throw ProviderRequestException(id, ProviderFailureKind.INVALID_RESPONSE, "Gemini خروجی متنی تولید نکرد.")
             }
-            return text.take(6_000)
+            return text.take(if (jsonMode) 16_000 else 6_000)
         }
     }
 
