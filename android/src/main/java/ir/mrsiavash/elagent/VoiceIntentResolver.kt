@@ -77,7 +77,10 @@ object VoiceIntentResolver {
         "bluetooth_panel" to Regex("^(?:تنظیمات بلوتوث را باز کن|بلوتوث را باز کن|bluetooth settings|open bluetooth settings)$"),
         "volume_panel" to Regex("^(?:پنل صدا را باز کن|تنظیمات صدا را باز کن|volume panel|open volume settings)$"),
         "show_reminders" to Regex("^(?:یادآوری ها|یادآوری های من|فهرست یادآوری ها)(?: را)? (?:نشون بده|نمایش بده|بگو)$|^(?:show|list) reminders$"),
-        "cancel_all_reminders" to Regex("^(?:همه یادآوری ها را لغو کن|تمام یادآوری ها را پاک کن|یادآوری ها را لغو کن|cancel all reminders)$")
+        "cancel_all_reminders" to Regex("^(?:همه یادآوری ها را لغو کن|تمام یادآوری ها را پاک کن|یادآوری ها را لغو کن|cancel all reminders)$"),
+        "usage_insights" to Regex("^(?:آمار استفاده از برنامه ها را (?:نشون بده|نمایش بده)|گزارش استفاده از برنامه ها|show app usage|show usage stats)$"),
+        "dnd_on" to Regex("^(?:مزاحم نشوید را روشن کن|حالت مزاحم نشوید را فعال کن|do not disturb on|enable do not disturb)$"),
+        "dnd_off" to Regex("^(?:مزاحم نشوید را خاموش کن|حالت مزاحم نشوید را غیرفعال کن|do not disturb off|disable do not disturb)$")
     )
 
     /** Returns a contact name only for a command beginning with the explicit wake word. */

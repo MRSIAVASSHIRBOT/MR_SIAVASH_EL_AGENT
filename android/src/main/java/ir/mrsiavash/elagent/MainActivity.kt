@@ -1333,6 +1333,9 @@ class MainActivity : Activity() {
                 "bluetooth_panel" -> openSettingsPanel("bluetooth")
                 "volume_panel" -> openSettingsPanel("volume")
                 "notification_digest" -> showRecentNotifications()
+                "usage_insights" -> showUsageInsights()
+                "dnd_on" -> setDoNotDisturb(true)
+                "dnd_off" -> setDoNotDisturb(false)
                 "access_back" -> performAccessibilityAction("back")
                 "access_home" -> performAccessibilityAction("home")
                 "access_recents" -> performAccessibilityAction("recents")
@@ -1934,6 +1937,14 @@ class MainActivity : Activity() {
             }
         }, buttonParams())
         root.addView(Button(this).apply {
+            text = "گزارش مصرف برنامه‌ها · ۲۴ ساعت اخیر"
+            setOnClickListener {
+                val message = showUsageInsights()
+                setStatus(message)
+                voiceController.speak(message)
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
             text = "دسترسی مدیریت مزاحم نشوید"
             setOnClickListener {
                 showOwnerDisclosure(
@@ -1941,6 +1952,22 @@ class MainActivity : Activity() {
                     "این دسترسی امکان مدیریت سیاست اعلان‌ها و حالت‌های مزاحم نشوید را می‌دهد. رفتار دقیق تابع نسخهٔ Android است.",
                     Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
                 )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "فعال‌کردن مزاحم نشوید"
+            setOnClickListener {
+                runCatching { setDoNotDisturb(true) }
+                    .onSuccess { setStatus(it); voiceController.speak(it) }
+                    .onFailure { setStatus("فعال‌سازی DND ناموفق بود: " + (it.message ?: "خطای Android")) }
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "خاموش‌کردن مزاحم نشوید"
+            setOnClickListener {
+                runCatching { setDoNotDisturb(false) }
+                    .onSuccess { setStatus(it); voiceController.speak(it) }
+                    .onFailure { setStatus("خاموش‌سازی DND ناموفق بود: " + (it.message ?: "خطای Android")) }
             }
         }, buttonParams())
         root.addView(Button(this).apply {
@@ -2025,6 +2052,85 @@ class MainActivity : Activity() {
         val component = ComponentName(this, ELAgentNotificationListenerService::class.java).flattenToString()
         val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
         return listeners.split(':').any { it.equals(component, ignoreCase = true) }
+    }
+
+    /**
+     * Shows the last 24 hours of app foreground time locally.
+     * Usage data is never added to command context or transmitted to Hub/providers.
+     */
+    private fun showUsageInsights(): String {
+        if (!hasUsageAccess()) {
+            showOwnerDisclosure(
+                "فعال‌سازی گزارش مصرف برنامه‌ها",
+                "برای گزارش مدت استفاده از برنامه‌ها در ۲۴ ساعت گذشته، Android باید دسترسی Usage Access را به EL_AGENT بدهد. داده فقط روی همین گوشی نمایش داده می‌شود و به Hub یا سرویس هوش مصنوعی ارسال نمی‌شود.",
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            )
+            return "برای گزارش مصرف برنامه‌ها، ابتدا دسترسی Usage Access را در تنظیمات Android فعال کن و فرمان را دوباره بگو."
+        }
+
+        val now = System.currentTimeMillis()
+        val start = now - TimeUnit.HOURS.toMillis(24)
+        val usageManager = getSystemService(USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+        val entries = usageManager.queryUsageStats(
+            android.app.usage.UsageStatsManager.INTERVAL_DAILY,
+            start,
+            now
+        ).orEmpty()
+
+        val totals = entries
+            .filter { it.packageName != packageName && it.totalTimeInForeground > 0L }
+            .groupBy { it.packageName }
+            .mapValues { (_, values) -> values.sumOf { it.totalTimeInForeground } }
+            .entries
+            .sortedByDescending { it.value }
+            .take(12)
+
+        if (totals.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("گزارش مصرف برنامه‌ها")
+                .setMessage("در ۲۴ ساعت گذشته دادهٔ قابل‌نمایشی دریافت نشد. ممکن است دسترسی تازه فعال شده باشد یا آمار هنوز توسط Android آماده نشده باشد.")
+                .setPositiveButton("بستن", null)
+                .show()
+            return "دادهٔ مصرف برنامه‌ها در حال حاضر در دسترس نیست."
+        }
+
+        val rows = totals.map { item ->
+            val label = runCatching {
+                val info = packageManager.getApplicationInfo(item.key, 0)
+                packageManager.getApplicationLabel(info).toString()
+            }.getOrDefault(item.key)
+            val hours = item.value / 3_600_000L
+            val minutes = (item.value % 3_600_000L) / 60_000L
+            val duration = if (hours > 0L) hours.toString() + " ساعت و " + minutes + " دقیقه"
+                else minutes.toString() + " دقیقه"
+            "• " + label + " — " + duration
+        }
+        AlertDialog.Builder(this)
+            .setTitle("مصرف برنامه‌ها · ۲۴ ساعت اخیر")
+            .setMessage(rows.joinToString("\n"))
+            .setPositiveButton("بستن", null)
+            .show()
+        return "گزارش مصرف برنامه‌ها فقط روی همین گوشی نمایش داده شد."
+    }
+
+    /**
+     * Changes DND only after the owner has granted Android's notification policy access.
+     */
+    private fun setDoNotDisturb(enabled: Boolean): String {
+        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (!notificationManager.isNotificationPolicyAccessGranted) {
+            showOwnerDisclosure(
+                "دسترسی حالت مزاحم نشوید",
+                "برای تغییر حالت مزاحم نشوید، Android باید مجوز Notification Policy Access را به EL_AGENT بدهد. این مجوز فقط پس از تأیید تو در تنظیمات سیستم فعال می‌شود.",
+                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            )
+            return "برای کنترل مزاحم نشوید، ابتدا مجوز Notification Policy Access را فعال کن و فرمان را دوباره بگو."
+        }
+        notificationManager.setInterruptionFilter(
+            if (enabled) NotificationManager.INTERRUPTION_FILTER_NONE
+            else NotificationManager.INTERRUPTION_FILTER_ALL
+        )
+        return if (enabled) "حالت مزاحم نشوید روشن شد." else "حالت مزاحم نشوید خاموش شد."
     }
 
     private fun hasUsageAccess(): Boolean {

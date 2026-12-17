@@ -103,6 +103,14 @@ class VoiceIntentResolverTest {
         assertEquals(null, VoiceIntentResolver.resolve("همه یادآوری‌ها را لغو کن"))
     }
 
+    @Test fun resolvesUsageInsightsAndDoNotDisturbCommands() {
+        assertEquals("usage_insights", VoiceIntentResolver.resolve("سیا، آمار استفاده از برنامه‌ها رو نشون بده"))
+        assertEquals("dnd_on", VoiceIntentResolver.resolve("سیا، حالت مزاحم نشوید رو روشن کن"))
+        assertEquals("dnd_off", VoiceIntentResolver.resolve("سیا، مزاحم نشوید رو خاموش کن"))
+        assertEquals(null, VoiceIntentResolver.resolve("مزاحم نشوید را روشن کن"))
+        assertEquals(null, VoiceIntentResolver.resolve("آمار استفاده از برنامه‌ها رو نشون بده"))
+    }
+
     @Test fun resolvesUsefulLocalDeviceQueries() {
         assertEquals("time", VoiceIntentResolver.resolve("سیا ساعت چنده"))
         assertEquals("date", VoiceIntentResolver.resolve("امروز چندمه"))

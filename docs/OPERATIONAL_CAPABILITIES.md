@@ -58,3 +58,8 @@ All sensitive previews are local-only. Any future capability that transmits cont
 - Android reboot and package-replacement broadcasts restore pending schedules. Delivery timing is approximate and subject to Android power policy.
 - Reminder phrases are limited to one minute through seven days and 120 characters. This is not a guaranteed exact alarm service.
 - Launcher branding uses a custom adaptive EL monogram in the Android launcher resources.
+
+
+### Usage insights and Do Not Disturb
+- With owner-enabled Usage Access, EL_AGENT displays a local-only summary of app foreground time over the previous 24 hours (up to 12 apps). The report is not attached to AI requests and is not synced to Hub.
+- With owner-enabled Notification Policy Access, explicit voice or UI commands can set Android's interruption filter to NONE or ALL. Without this special access, EL_AGENT opens the official settings page and does not change DND.
