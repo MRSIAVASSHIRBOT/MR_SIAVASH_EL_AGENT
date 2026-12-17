@@ -162,8 +162,8 @@ internal object ProviderHttp {
         // Free models do not consistently support response_format/json_object. Ask for JSON
         // in the prompt, then tolerate common Markdown fences or a short prose preamble.
         val unfenced = content
-            .replace(Regex("^\\s*\`\`\`(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("\\s*\`\`\`\\s*$"), "")
+            .replace(Regex("^\\s*```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*```\\s*$"), "")
             .trim()
         val firstBrace = unfenced.indexOf('{')
         val lastBrace = unfenced.lastIndexOf('}')
@@ -171,7 +171,8 @@ internal object ProviderHttp {
             throw ProviderRequestException(provider, ProviderFailureKind.INVALID_RESPONSE, "مدل JSON قابل‌استخراج تولید نکرد.")
         }
         return unfenced.substring(firstBrace, lastBrace + 1)
-    }}
+    }
+}
 
 class OpenRouterFreePlanProvider(
     private val apiKey: String,
@@ -219,6 +220,7 @@ class OpenRouterFreePlanProvider(
 
     override fun answer(systemPrompt: String, userPrompt: String): String =
         ProviderHttp.parseChatCompletionText(id, complete(systemPrompt, userPrompt, 700))
+
     companion object {
         const val DEFAULT_MODEL = "openrouter/free"
     }
@@ -295,6 +297,7 @@ class GeminiFreePlanProvider(
 
     override fun answer(systemPrompt: String, userPrompt: String): String =
         requestText(systemPrompt, userPrompt, jsonMode = false, maxOutputTokens = 700)
+
     companion object {
         const val DEFAULT_MODEL = "gemini-4-hydrogen"
     }
