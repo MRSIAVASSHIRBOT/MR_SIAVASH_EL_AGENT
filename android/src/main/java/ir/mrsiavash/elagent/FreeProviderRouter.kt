@@ -39,6 +39,13 @@ interface StructuredPlanProvider {
     fun generate(systemPrompt: String, userPrompt: String): String
 }
 
+/** Plain-text conversational responses; never returns executable device actions. */
+interface AssistantAnswerProvider {
+    val id: FreeProviderId
+    val model: String
+    fun answer(systemPrompt: String, userPrompt: String): String
+}
+
 object ProviderFailurePolicy {
     private val quotaHints = listOf("quota", "billing", "insufficient", "payment", "credit balance", "daily limit", "resource_exhausted")
 
@@ -128,7 +135,7 @@ internal object ProviderHttp {
         throw ProviderRequestException(provider, kind, diagnostic, retryAfter)
     }
 
-    fun parseChatCompletion(provider: FreeProviderId, raw: String): String {
+    fun parseChatCompletionText(provider: FreeProviderId, raw: String): String {
         val parsed = runCatching { JSONObject(raw) }.getOrElse {
             throw ProviderRequestException(provider, ProviderFailureKind.INVALID_RESPONSE, "پاسخ سرویس JSON معتبر نیست.")
         }
@@ -139,15 +146,24 @@ internal object ProviderHttp {
         }
         val message = choice.optJSONObject("message")
             ?: throw ProviderRequestException(provider, ProviderFailureKind.INVALID_RESPONSE, "ساختار پاسخ مدل نامعتبر است.")
+        val refusal = message.opt("refusal") as? String
+        if (!refusal.isNullOrBlank()) {
+            throw ProviderRequestException(provider, ProviderFailureKind.INVALID_RESPONSE, "مدل از پاسخ‌گویی به این درخواست خودداری کرد.")
+        }
         val content = message.optString("content", "").trim()
         if (content.isEmpty()) {
             throw ProviderRequestException(provider, ProviderFailureKind.INVALID_RESPONSE, "مدل خروجی متنی تولید نکرد.")
         }
+        return content.take(6_000)
+    }
+
+    fun parseChatCompletion(provider: FreeProviderId, raw: String): String {
+        val content = parseChatCompletionText(provider, raw)
         // Free models do not consistently support response_format/json_object. Ask for JSON
         // in the prompt, then tolerate common Markdown fences or a short prose preamble.
         val unfenced = content
-            .replace(Regex("^\\s*```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("\\s*```\\s*$"), "")
+            .replace(Regex("^\\s*\`\`\`(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*\`\`\`\\s*$"), "")
             .trim()
         val firstBrace = unfenced.indexOf('{')
         val lastBrace = unfenced.lastIndexOf('}')
@@ -155,14 +171,13 @@ internal object ProviderHttp {
             throw ProviderRequestException(provider, ProviderFailureKind.INVALID_RESPONSE, "مدل JSON قابل‌استخراج تولید نکرد.")
         }
         return unfenced.substring(firstBrace, lastBrace + 1)
-    }
-}
+    }}
 
 class OpenRouterFreePlanProvider(
     private val apiKey: String,
     override val model: String = DEFAULT_MODEL,
     private val client: OkHttpClient = ProviderHttp.client
-) : StructuredPlanProvider {
+) : StructuredPlanProvider, AssistantAnswerProvider {
     override val id = FreeProviderId.OPENROUTER
 
     init {
@@ -172,14 +187,14 @@ class OpenRouterFreePlanProvider(
         }
     }
 
-    override fun generate(systemPrompt: String, userPrompt: String): String {
+    private fun complete(systemPrompt: String, userPrompt: String, maxTokens: Int): String {
         val payload = JSONObject()
             .put("model", model)
             .put("messages", org.json.JSONArray()
                 .put(JSONObject().put("role", "system").put("content", systemPrompt))
                 .put(JSONObject().put("role", "user").put("content", userPrompt)))
-            .put("max_tokens", 1800)
-            .put("temperature", 0.2)
+            .put("max_tokens", maxTokens)
+            .put("temperature", 0.3)
         val request = Request.Builder()
             .url("https://openrouter.ai/api/v1/chat/completions")
             .header("Authorization", "Bearer " + apiKey)
@@ -195,10 +210,15 @@ class OpenRouterFreePlanProvider(
             }
             val raw = if (response.isSuccessful) ProviderHttp.readBounded(response) else ProviderHttp.errorBody(response)
             if (!response.isSuccessful) ProviderHttp.fail(id, response, raw)
-            return ProviderHttp.parseChatCompletion(id, raw)
+            return raw
         }
     }
 
+    override fun generate(systemPrompt: String, userPrompt: String): String =
+        ProviderHttp.parseChatCompletion(id, complete(systemPrompt, userPrompt, 1_800))
+
+    override fun answer(systemPrompt: String, userPrompt: String): String =
+        ProviderHttp.parseChatCompletionText(id, complete(systemPrompt, userPrompt, 700))
     companion object {
         const val DEFAULT_MODEL = "openrouter/free"
     }
@@ -208,7 +228,7 @@ class GeminiFreePlanProvider(
     private val apiKey: String,
     override val model: String = DEFAULT_MODEL,
     private val client: OkHttpClient = ProviderHttp.client
-) : StructuredPlanProvider {
+) : StructuredPlanProvider, AssistantAnswerProvider {
     override val id = FreeProviderId.GEMINI
 
     init {
@@ -218,17 +238,23 @@ class GeminiFreePlanProvider(
         }
     }
 
-    override fun generate(systemPrompt: String, userPrompt: String): String {
+    private fun requestText(
+        systemPrompt: String,
+        userPrompt: String,
+        jsonMode: Boolean,
+        maxOutputTokens: Int
+    ): String {
+        val generationConfig = JSONObject()
+            .put("temperature", 0.3)
+            .put("maxOutputTokens", maxOutputTokens)
+        if (jsonMode) generationConfig.put("responseMimeType", "application/json")
         val payload = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", org.json.JSONArray().put(JSONObject().put("text", systemPrompt))))
             .put("contents", org.json.JSONArray().put(
                 JSONObject().put("role", "user")
                     .put("parts", org.json.JSONArray().put(JSONObject().put("text", userPrompt)))
             ))
-            .put("generationConfig", JSONObject()
-                .put("responseMimeType", "application/json")
-                .put("temperature", 0.2)
-                .put("maxOutputTokens", 1400))
+            .put("generationConfig", generationConfig)
         val request = Request.Builder()
             .url("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
             .header("x-goog-api-key", apiKey)
@@ -260,10 +286,15 @@ class GeminiFreePlanProvider(
             if (text.isEmpty()) {
                 throw ProviderRequestException(id, ProviderFailureKind.INVALID_RESPONSE, "Gemini خروجی متنی تولید نکرد.")
             }
-            return text
+            return text.take(6_000)
         }
     }
 
+    override fun generate(systemPrompt: String, userPrompt: String): String =
+        requestText(systemPrompt, userPrompt, jsonMode = true, maxOutputTokens = 1_400)
+
+    override fun answer(systemPrompt: String, userPrompt: String): String =
+        requestText(systemPrompt, userPrompt, jsonMode = false, maxOutputTokens = 700)
     companion object {
         const val DEFAULT_MODEL = "gemini-4-hydrogen"
     }
