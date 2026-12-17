@@ -93,6 +93,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Install the test build alongside an existing production/debug app.
+            // This preserves the user's current encrypted settings and API keys.
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
