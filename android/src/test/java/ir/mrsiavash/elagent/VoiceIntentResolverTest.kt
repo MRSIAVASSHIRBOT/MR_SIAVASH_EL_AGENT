@@ -28,9 +28,12 @@ class VoiceIntentResolverTest {
         assertEquals("browser", VoiceIntentResolver.resolve("open browser"))
     }
 
-    @Test fun resolvesPersianFatherCallPhrases() {
-        assertEquals("call_father", VoiceIntentResolver.resolve("با پدر تماس بگیر"))
+    @Test fun resolvesFatherCallOnlyWithExplicitWakePhrase() {
+        assertEquals(null, VoiceIntentResolver.resolve("با پدر تماس بگیر"))
+        assertEquals("call_father", VoiceIntentResolver.resolve("سیا، با پدر تماس بگیر"))
         assertEquals("call_father", VoiceIntentResolver.resolve("سیا، به بابا زنگ بزن"))
+        assertEquals("call_father", VoiceIntentResolver.resolve("سیاوش با پدرم تماس بگیر"))
+        assertEquals(null, VoiceIntentResolver.resolve("call dad"))
     }
 
     @Test fun resolvesUsefulLocalDeviceQueries() {
