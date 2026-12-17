@@ -15,6 +15,14 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import android.provider.Settings
+import android.app.AppOpsManager
+import android.app.NotificationManager
+import android.app.AlarmManager
+import android.content.ComponentName
+import android.os.Build
+import android.os.Environment
+import android.os.PowerManager
 import android.view.ViewGroup
 import android.widget.Button
 import android.text.InputType
@@ -51,6 +59,8 @@ class MainActivity : Activity() {
     private val fatherContactRequest = 4105
     private val callPhoneRequest = 4106
     private val readContactsRequest = 4107
+    private val postNotificationsRequest = 4108
+    private lateinit var accessStatusView: TextView
     private var pendingContactLookupName: String? = null
     private var pendingCallNumber: String? = null
     private var pendingCallName: String? = null
@@ -383,6 +393,7 @@ class MainActivity : Activity() {
             textSize = 21f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
+        addPermissionCenterControls(root)
         root.addView(Button(this).apply {
             text = "مدیریت مدل‌های آفلاین · Whisper و LLM"
             isAllCaps = false
@@ -1156,6 +1167,13 @@ class MainActivity : Activity() {
         if (requestCode == recordAudioRequest) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) beginVoice()
             else setStatus("مجوز میکروفون داده نشد؛ قابلیت صوتی غیرفعال ماند.")
+            return
+        }
+        if (requestCode == postNotificationsRequest) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                setStatus("مجوز اعلان‌ها فعال شد.")
+            } else setStatus("مجوز اعلان‌ها داده نشد؛ قابلیت‌های وابسته به اعلان غیرفعال می‌مانند.")
+            refreshAccessStatus()
         }
     }
 
@@ -1257,6 +1275,23 @@ class MainActivity : Activity() {
                 }
                 "flashlight_on" -> setFlashlight(true)
                 "flashlight_off" -> setFlashlight(false)
+                "volume_up" -> adjustMediaVolume(android.media.AudioManager.ADJUST_RAISE)
+                "volume_down" -> adjustMediaVolume(android.media.AudioManager.ADJUST_LOWER)
+                "volume_mute" -> adjustMediaVolume(android.media.AudioManager.ADJUST_MUTE)
+                "brightness_up" -> adjustScreenBrightness(+25)
+                "brightness_down" -> adjustScreenBrightness(-25)
+                "wifi_panel" -> openSettingsPanel("wifi")
+                "internet_panel" -> openSettingsPanel("internet")
+                "bluetooth_panel" -> openSettingsPanel("bluetooth")
+                "volume_panel" -> openSettingsPanel("volume")
+                "notification_digest" -> showRecentNotifications()
+                "access_back" -> performAccessibilityAction("back")
+                "access_home" -> performAccessibilityAction("home")
+                "access_recents" -> performAccessibilityAction("recents")
+                "access_notifications" -> performAccessibilityAction("notifications")
+                "access_quick_settings" -> performAccessibilityAction("quick_settings")
+                "access_scroll_down" -> performAccessibilityAction("scroll_down")
+                "access_scroll_up" -> performAccessibilityAction("scroll_up")
                 else -> {
                     launchAllowlisted(alias)
                     if (alias == "chatgpt") "انجام شد؛ ChatGPT باز شد."
@@ -1571,6 +1606,326 @@ class MainActivity : Activity() {
         return if (enabled) "چراغ‌قوه روشن شد." else "چراغ‌قوه خاموش شد."
     }
 
+    private fun adjustMediaVolume(direction: Int): String {
+        val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+        audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction, android.media.AudioManager.FLAG_SHOW_UI)
+        return when (direction) {
+            android.media.AudioManager.ADJUST_RAISE -> "صدای رسانه بیشتر شد."
+            android.media.AudioManager.ADJUST_LOWER -> "صدای رسانه کمتر شد."
+            else -> "صدای رسانه قطع شد."
+        }
+    }
+
+    private fun adjustScreenBrightness(delta: Int): String {
+        if (!Settings.System.canWrite(this)) {
+            val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+            showOwnerDisclosure(
+                "اجازهٔ تغییر روشنایی",
+                "این دسترسی به EL_AGENT اجازه می‌دهد فقط تنظیماتی را که Android از طریق WRITE_SETTINGS قابل‌نوشتن می‌داند، مانند روشنایی صفحه، تغییر دهد. برای ادامه، خودت در صفحهٔ رسمی Android اجازه بده.",
+                intent
+            )
+            return "برای تغییر روشنایی، تأیید مالک در تنظیمات Android لازم است."
+        }
+        val current = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        val next = (current + delta).coerceIn(10, 255)
+        Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, next)
+        Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        return "روشنایی صفحه تغییر کرد."
+    }
+
+    private fun openSettingsPanel(panel: String): String {
+        val intent = when (panel) {
+            "wifi" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_WIFI)
+                else Intent(Settings.ACTION_WIFI_SETTINGS)
+            "internet" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                else Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "volume" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_VOLUME)
+                else Intent(Settings.ACTION_SOUND_SETTINGS)
+            else -> throw IllegalArgumentException("پنل تنظیمات ناشناخته است.")
+        }
+        startActivity(intent)
+        return when (panel) {
+            "wifi" -> "پنل Wi-Fi باز شد؛ تغییر اتصال را خودت در Android انتخاب کن."
+            "internet" -> "پنل اتصال اینترنت باز شد."
+            "bluetooth" -> "تنظیمات بلوتوث باز شد؛ انتخاب دستگاه با خودت است."
+            else -> "پنل صدا باز شد."
+        }
+    }
+
+    private fun performAccessibilityAction(action: String): String {
+        if (!isAccessibilityServiceEnabled()) {
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            showOwnerDisclosure(
+                "فعال‌سازی کنترل محدود رابط گوشی",
+                "این سرویس فقط فرمان‌های صریحی مانند بازگشت، خانه، برنامه‌های اخیر، بازکردن اعلان‌ها و پیمایش صفحه را اجرا می‌کند. در نسخهٔ فعلی متن صفحه را نمی‌خواند، روی دکمه‌های ناشناخته کلیک نمی‌کند و هیچ کاری را خودش برنامه‌ریزی نمی‌کند. فعال‌سازی کاملاً با انتخاب خودت انجام می‌شود.",
+                intent
+            )
+            return "برای کنترل محدود رابط گوشی، ابتدا سرویس Accessibility را در Android فعال کن."
+        }
+        val performed = AccessibilityRuntime.perform(action)
+        if (!performed) throw IllegalStateException("سرویس Accessibility متصل نیست یا Android این عملیات را نپذیرفت.")
+        return when (action) {
+            "back" -> "بازگشت انجام شد."
+            "home" -> "به صفحهٔ خانه رفتیم."
+            "recents" -> "برنامه‌های اخیر باز شدند."
+            "notifications" -> "پنل اعلان‌ها باز شد."
+            "quick_settings" -> "تنظیمات سریع باز شد."
+            "scroll_down" -> "صفحه به پایین پیمایش شد."
+            else -> "صفحه به بالا پیمایش شد."
+        }
+    }
+
+    private fun showOwnerDisclosure(title: String, message: String, intent: Intent) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setNegativeButton("فعلاً نه", null)
+            .setPositiveButton("رفتن به تنظیمات Android") { _, _ ->
+                runCatching { startActivity(intent) }
+                    .onFailure { setStatus("صفحهٔ تنظیمات در این دستگاه در دسترس نیست: ${it.message ?: "خطای Android"}") }
+            }
+            .show()
+    }
+
+    private fun addPermissionCenterControls(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "مرکز دسترسی‌های مالک"
+            textSize = 20f
+            setTextColor(Color.rgb(95, 202, 176))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "هیچ دسترسی حساسی خودکار فعال نمی‌شود. هر گزینه به‌صورت جداگانه توضیح داده می‌شود و فعال‌سازی نهایی در صفحهٔ رسمی Android با خود مالک است."
+            textSize = 12f
+            setTextColor(Color.rgb(172, 186, 202))
+        }, fieldParams())
+        accessStatusView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.rgb(198, 214, 225))
+            setPadding(14, 14, 14, 14)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(23, 32, 47))
+                cornerRadius = 16f
+                setStroke(1, Color.rgb(40, 53, 73))
+            }
+        }
+        root.addView(accessStatusView, fieldParams())
+        root.addView(Button(this).apply {
+            text = "به‌روزرسانی وضعیت دسترسی‌ها"
+            setOnClickListener { refreshAccessStatus() }
+        }, buttonParams())
+
+        root.addView(TextView(this).apply {
+            text = "مجوزهای زمان اجرا"
+            textSize = 16f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        addRuntimePermissionButton(root, "میکروفون", Manifest.permission.RECORD_AUDIO, 4102)
+        addRuntimePermissionButton(root, "مخاطبین", Manifest.permission.READ_CONTACTS, readContactsRequest)
+        addRuntimePermissionButton(root, "تماس تلفنی", Manifest.permission.CALL_PHONE, callPhoneRequest)
+        if (Build.VERSION.SDK_INT >= 33) {
+            addRuntimePermissionButton(root, "نمایش اعلان‌ها", Manifest.permission.POST_NOTIFICATIONS, postNotificationsRequest)
+        }
+
+        root.addView(TextView(this).apply {
+            text = "دسترسی‌های ویژهٔ Android"
+            textSize = 16f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        root.addView(Button(this).apply {
+            text = "فعال‌سازی کنترل محدود رابط گوشی · Accessibility"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "دسترسی Accessibility",
+                    "این سرویس امکان فرمان‌های سیستمی محدود و پیمایش صفحه را می‌دهد. نسخهٔ فعلی محتوای پنجره‌ها را نمی‌خواند و روی دکمه‌های برنامه‌های دیگر کلیک نمی‌کند. EL_AGENT فقط پس از فرمان صریح تو عمل می‌کند.",
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "دسترسی اعلان‌ها · Notification Listener"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "دسترسی به اعلان‌ها",
+                    "این دسترسی می‌تواند متن اعلان‌های برنامه‌ها را در اختیار EL_AGENT بگذارد. برای نمایش اعلان‌های اخیر، پیش‌نمایش کوتاه فقط در حافظهٔ موقت همین گوشی نگهداری می‌شود؛ به Hub یا سرویس هوش مصنوعی ارسال نمی‌شود.",
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "اجازهٔ تغییر تنظیمات قابل‌نوشتن"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "تغییر تنظیمات سیستم",
+                    "این مجوز برای تغییر تنظیمات قابل‌نوشتن مانند روشنایی صفحه استفاده می‌شود؛ تنظیمات محافظت‌شدهٔ سیستم را باز نمی‌کند.",
+                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "دسترسی آمار استفاده از برنامه‌ها"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "آمار استفاده از برنامه‌ها",
+                    "این دسترسی می‌تواند زمان و الگوی استفاده از برنامه‌ها را نشان دهد. در نسخهٔ فعلی فقط وضعیت مجوز بررسی می‌شود؛ دادهٔ استفاده به سرور ارسال نمی‌شود.",
+                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "دسترسی مدیریت مزاحم نشوید"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "سیاست اعلان‌ها و مزاحم نشوید",
+                    "این دسترسی امکان مدیریت سیاست اعلان‌ها و حالت‌های مزاحم نشوید را می‌دهد. رفتار دقیق تابع نسخهٔ Android است.",
+                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "مدیریت آلارم‌های دقیق"
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    showOwnerDisclosure(
+                        "آلارم دقیق",
+                        "دسترسی آلارم دقیق فقط برای یادآور یا آلارم زمان‌دارِ واقعاً دقیق لازم است و ممکن است توسط Android لغو شود.",
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+                    )
+                } else setStatus("در این نسخهٔ Android دسترسی جداگانهٔ آلارم دقیق لازم نیست.")
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "تنظیمات مصرف باتری EL_AGENT"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "تنظیمات باتری",
+                    "این صفحه فقط تنظیمات باتری خود برنامه را باز می‌کند. درخواست حذف محدودیت باتری به‌صورت خودکار انجام نمی‌شود، چون مصرف باتری و اجرای پس‌زمینه را افزایش می‌دهد.",
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                )
+            }
+        }, buttonParams())
+
+        root.addView(TextView(this).apply {
+            text = "پنل‌های سریع سیستم"
+            textSize = 16f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        addPanelButton(root, "باز کردن پنل Wi-Fi", "wifi")
+        addPanelButton(root, "باز کردن پنل اینترنت", "internet")
+        addPanelButton(root, "باز کردن تنظیمات Bluetooth", "bluetooth")
+        addPanelButton(root, "باز کردن پنل صدا", "volume")
+        refreshAccessStatus()
+    }
+
+    private fun addPanelButton(root: LinearLayout, label: String, panel: String) {
+        root.addView(Button(this).apply {
+            text = label
+            setOnClickListener {
+                runCatching { setStatus(openSettingsPanel(panel)) }
+                    .onFailure { setStatus("بازکردن پنل ناموفق بود: ${it.message ?: "خطای Android"}") }
+            }
+        }, buttonParams())
+    }
+
+    private fun addRuntimePermissionButton(
+        root: LinearLayout,
+        label: String,
+        permission: String,
+        requestCode: Int
+    ) {
+        root.addView(Button(this).apply {
+            text = "مجوز $label را بررسی/درخواست کن"
+            setOnClickListener {
+                if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+                    setStatus("مجوز $label از قبل فعال است.")
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("درخواست مجوز $label")
+                        .setMessage("فقط برای قابلیت مرتبط استفاده می‌شود. Android خودش انتخاب نهایی را از تو می‌گیرد.")
+                        .setNegativeButton("انصراف", null)
+                        .setPositiveButton("درخواست از Android") { _, _ ->
+                            requestPermissions(arrayOf(permission), requestCode)
+                        }
+                        .show()
+                }
+            }
+        }, buttonParams())
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val enabled = Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+        val component = ComponentName(this, ELAgentAccessibilityService::class.java).flattenToString()
+        val services = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        return enabled && services.split(':').any { it.equals(component, ignoreCase = true) }
+    }
+
+    private fun isNotificationListenerEnabled(): Boolean {
+        val component = ComponentName(this, ELAgentNotificationListenerService::class.java).flattenToString()
+        val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        return listeners.split(':').any { it.equals(component, ignoreCase = true) }
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager
+        return appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) ==
+            AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun refreshAccessStatus() {
+        if (!::accessStatusView.isInitialized) return
+        val notificationListener = isNotificationListenerEnabled()
+        val accessibility = isAccessibilityServiceEnabled()
+        val writeSettings = Settings.System.canWrite(this)
+        val usage = hasUsageAccess()
+        val dnd = (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).isNotificationPolicyAccessGranted
+        val exactAlarm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            (getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+        val microphone = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val contacts = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        val phone = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val notifications = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        accessStatusView.text = listOf(
+            "میکروفون: ${stateLabel(microphone)}",
+            "مخاطبین: ${stateLabel(contacts)}",
+            "تماس: ${stateLabel(phone)}",
+            "اعلان‌های برنامه: ${stateLabel(notifications)}",
+            "Accessibility: ${stateLabel(accessibility)}",
+            "Notification Listener: ${stateLabel(notificationListener)}",
+            "تغییر تنظیمات قابل‌نوشتن: ${stateLabel(writeSettings)}",
+            "آمار استفاده: ${stateLabel(usage)}",
+            "مزاحم نشوید: ${stateLabel(dnd)}",
+            "آلارم دقیق: ${stateLabel(exactAlarm)}"
+        ).joinToString("\n")
+    }
+
+    private fun stateLabel(granted: Boolean): String = if (granted) "فعال" else "غیرفعال"
+
+    private fun showRecentNotifications() {
+        if (!isNotificationListenerEnabled()) {
+            showOwnerDisclosure(
+                "فعال‌سازی دسترسی اعلان‌ها",
+                "اعلان‌ها ممکن است حاوی پیام خصوصی باشند. EL_AGENT فقط پس از فرمان تو پیش‌نمایش آخرین اعلان‌ها را روی همین گوشی نشان می‌دهد و آن‌ها را به مدل یا Hub نمی‌فرستد.",
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            )
+            return
+        }
+        val items = LocalNotificationCache.recent()
+        val message = if (items.isEmpty()) {
+            "اعلان تازه‌ای در حافظهٔ موقت EL_AGENT موجود نیست. سرویس فقط اعلان‌های جدید پس از فعال‌سازی را ثبت می‌کند."
+        } else {
+            items.take(12).joinToString("\n\n") { item ->
+                "${item.appLabel} · ${item.title}\n${item.text}"
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("اعلان‌های اخیر · فقط روی دستگاه")
+            .setMessage(message)
+            .setPositiveButton("بستن", null)
+            .setNeutralButton("پاک‌کردن پیش‌نمایش‌ها") { _, _ -> LocalNotificationCache.clear(); setStatus("پیش‌نمایش‌های موقت اعلان پاک شدند.") }
+            .show()
+    }
+
     private fun appSearchTerms(target: String): List<String> {
         val normalized = normalizeDeviceText(target)
         val aliases = when (normalized) {
@@ -1731,6 +2086,7 @@ class MainActivity : Activity() {
         super.onResume()
         activityInForeground = true
         if (::fatherContactStatus.isInitialized) fatherContactStatus.text = fatherContactSummary()
+        refreshAccessStatus()
         updateExecutionUi()
     }
 

@@ -67,6 +67,36 @@ class VoiceIntentResolverTest {
         assertEquals("time", VoiceIntentResolver.resolve("ساعت را بگو"))
     }
 
+    @Test fun resolvesExplicitOwnerDeviceControlCommands() {
+        assertEquals("access_back", VoiceIntentResolver.resolve("سیا، برگرد"))
+        assertEquals("access_home", VoiceIntentResolver.resolve("سیا برو خانه"))
+        assertEquals("access_recents", VoiceIntentResolver.resolve("سیا برنامه‌های اخیر"))
+        assertEquals("access_notifications", VoiceIntentResolver.resolve("سیا اعلان‌ها رو باز کن"))
+        assertEquals("access_quick_settings", VoiceIntentResolver.resolve("سیا تنظیمات سریع رو باز کن"))
+        assertEquals("access_scroll_down", VoiceIntentResolver.resolve("سیا صفحه رو پایین ببر"))
+        assertEquals("access_scroll_up", VoiceIntentResolver.resolve("سیا صفحه رو بالا ببر"))
+        assertEquals("notification_digest", VoiceIntentResolver.resolve("سیا اعلان‌های اخیر رو نشون بده"))
+    }
+
+    @Test fun resolvesSystemPanelVolumeAndBrightnessCommands() {
+        assertEquals("volume_up", VoiceIntentResolver.resolve("سیا صدای گوشی رو زیاد کن"))
+        assertEquals("volume_down", VoiceIntentResolver.resolve("سیا صدا رو کم کن"))
+        assertEquals("volume_mute", VoiceIntentResolver.resolve("سیا صدا رو قطع کن"))
+        assertEquals("brightness_up", VoiceIntentResolver.resolve("سیا نور صفحه رو زیاد کن"))
+        assertEquals("brightness_down", VoiceIntentResolver.resolve("سیا روشنایی رو کم کن"))
+        assertEquals("wifi_panel", VoiceIntentResolver.resolve("سیا تنظیمات وای فای رو باز کن"))
+        assertEquals("internet_panel", VoiceIntentResolver.resolve("سیا پنل اینترنت رو باز کن"))
+        assertEquals("bluetooth_panel", VoiceIntentResolver.resolve("سیا تنظیمات بلوتوث رو باز کن"))
+        assertEquals("volume_panel", VoiceIntentResolver.resolve("سیا پنل صدا رو باز کن"))
+    }
+
+    @Test fun requiresWakeWordForCrossAppNavigationAndPanelActions() {
+        assertEquals(null, VoiceIntentResolver.resolve("برگرد"))
+        assertEquals(null, VoiceIntentResolver.resolve("تنظیمات سریع رو باز کن"))
+        assertEquals(null, VoiceIntentResolver.resolve("صدای گوشی رو زیاد کن"))
+        assertEquals(null, VoiceIntentResolver.resolve("اعلان‌های اخیر رو نشون بده"))
+    }
+
     @Test fun resolvesUsefulLocalDeviceQueries() {
         assertEquals("time", VoiceIntentResolver.resolve("سیا ساعت چنده"))
         assertEquals("date", VoiceIntentResolver.resolve("امروز چندمه"))
