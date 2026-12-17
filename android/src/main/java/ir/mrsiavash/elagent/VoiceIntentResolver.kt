@@ -42,8 +42,10 @@ object VoiceIntentResolver {
         listOf("لطفاً ", "لطفا ", "خواهش می‌کنم ").firstOrNull { command.startsWith(it) }?.let {
             command = command.removePrefix(it).trim()
         }
-        command = command.replace(" رو ", " را ").replace(" رو", " را")
-            .replace(Regex("\\s+"), " ").trim()
+        // Normalize colloquial "رو" only as a standalone word; do not corrupt words like "روزیه".
+        command = Regex("(^|\\s)رو(?=\\s|$)").replace(command) { match ->
+            match.groupValues[1] + "را"
+        }.replace(Regex("\\s+"), " ").trim()
 
         return when {
             command in fatherCallPhrases -> "call_father"
