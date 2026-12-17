@@ -55,6 +55,7 @@ class VoiceIntentResolverTest {
         assertEquals("time", VoiceIntentResolver.resolve("سیا، الان ساعت چند هستش؟"))
         assertEquals("weekday", VoiceIntentResolver.resolve("سیا امروز چند شنبه هستش؟"))
         assertEquals("date", VoiceIntentResolver.resolve("سیا، تاریخ امروز چیه؟"))
+        assertEquals("date", VoiceIntentResolver.resolve("سیا امروز تاریخ چنده"))
     }
 
     @Test fun rejectsUnknownAndAmbiguousCommands() {
