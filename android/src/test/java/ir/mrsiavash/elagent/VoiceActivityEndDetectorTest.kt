@@ -39,7 +39,7 @@ class VoiceActivityEndDetectorTest {
         repeat(4) { detector.accept(speech, speech.size) }
         repeat(10) { detector.accept(silence, silence.size) }
         assertFalse(detector.accept(speech, speech.size))
-        repeat(10) { assertFalse(detector.accept(silence, silence.size)) }
+        repeat(14) { assertFalse(detector.accept(silence, silence.size)) }
         assertTrue(detector.accept(silence, silence.size))
     }
 
