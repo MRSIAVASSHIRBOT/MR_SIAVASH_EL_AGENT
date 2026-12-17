@@ -27,7 +27,8 @@ object VoiceIntentResolver {
         "ساعت را بگو", "what time is it", "tell me the time", "what is the time"
     )
     private val datePhrases = setOf(
-        "امروز چندمه", "تاریخ امروز", "امروز چه تاریخیه", "تاریخ چندمه",
+        "امروز چندمه", "تاریخ امروز", "تاریخ امروز چیه", "تاریخ امروز چندمه",
+        "امروز چه تاریخیه", "تاریخ چندمه", "امروز تاریخ چنده",
         "what is today's date", "what's the date", "what is the date today"
     )
     private val weekdayPhrases = setOf(
