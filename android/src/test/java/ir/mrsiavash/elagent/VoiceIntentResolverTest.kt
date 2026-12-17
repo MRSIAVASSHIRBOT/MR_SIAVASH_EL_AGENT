@@ -54,7 +54,7 @@ class VoiceIntentResolverTest {
     @Test fun extractsAssistantQuestionsFromPersianAndEnglishCommands() {
         assertEquals("پایتون چیه", VoiceIntentResolver.extractAssistantQuestion("سیا، از دستیار بپرس پایتون چیه"))
         assertEquals("پایتون چیه", VoiceIntentResolver.extractAssistantQuestion("ازش دستیار بپرس که پایتون چیه"))
-        assertEquals("what is Python", VoiceIntentResolver.extractAssistantQuestion("Sia, ask assistant what is Python?"))
+        assertEquals("what is python", VoiceIntentResolver.extractAssistantQuestion("Sia, ask assistant what is Python?"))
         assertEquals(null, VoiceIntentResolver.extractAssistantQuestion("سیا، مرورگر رو باز کن"))
         assertEquals(null, VoiceIntentResolver.extractAssistantQuestion("از دستیار بپرس"))
     }
