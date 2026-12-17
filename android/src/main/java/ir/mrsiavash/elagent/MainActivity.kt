@@ -35,6 +35,9 @@ class MainActivity : Activity() {
     private lateinit var store: SecureStore
     private lateinit var status: TextView
     private lateinit var transcriptView: TextView
+    private lateinit var commandInput: EditText
+    private lateinit var commandButton: Button
+    private lateinit var assistantAnswerView: TextView
     private lateinit var fatherContactStatus: TextView
     private lateinit var hubUrl: EditText
     private lateinit var pairingCode: EditText
@@ -46,6 +49,7 @@ class MainActivity : Activity() {
     private val fatherContactRequest = 4105
     private val callPhoneRequest = 4106
     private var pendingCallAfterContactSelection = false
+    private var pendingDirectCallAfterContactSelection = false
     private var pendingCallAfterPermission = false
     private val openDocumentRequest = 4103
     private lateinit var documentPreview: TextView
@@ -272,6 +276,34 @@ class MainActivity : Activity() {
         }
         root.addView(voiceButton, buttonParams())
         root.addView(TextView(this).apply {
+            text = "یا دستور را به‌صورت متنی وارد کن"
+            textSize = 14f
+            setTextColor(Color.rgb(95, 202, 176))
+        }, fieldParams())
+        commandInput = EditText(this).apply {
+            hint = "مثلاً: سیا، مرورگر رو باز کن"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(142, 158, 180))
+            minLines = 2
+            maxLines = 4
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        root.addView(commandInput, fieldParams())
+        commandButton = Button(this).apply {
+            text = "اجرای دستور متنی"
+            textSize = 16f
+            isAllCaps = false
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
+            setTextColor(Color.BLACK)
+            setOnClickListener { submitTextCommand() }
+        }
+        root.addView(commandButton, buttonParams())
+        root.addView(TextView(this).apply {
+            text = "متن گفتار یا دستور ثبت‌شده"
+            textSize = 13f
+            setTextColor(Color.rgb(95, 202, 176))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
             text = "متن گفتار تشخیص‌داده‌شده"
             textSize = 13f
             setTextColor(Color.rgb(95, 202, 176))
@@ -289,6 +321,24 @@ class MainActivity : Activity() {
             }
         }
         root.addView(transcriptView, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "پاسخ دستیار هوشمند"
+            textSize = 13f
+            setTextColor(Color.rgb(95, 202, 176))
+        }, fieldParams())
+        assistantAnswerView = TextView(this).apply {
+            text = "پاسخ پرسش‌ها پس از اتصال کلید API اینجا نمایش داده می‌شود."
+            textSize = 15f
+            setTextColor(Color.rgb(232, 238, 248))
+            setTextIsSelectable(true)
+            setPadding(16, 14, 16, 14)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(23, 32, 47))
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(40, 53, 73))
+            }
+        }
+        root.addView(assistantAnswerView, fieldParams())
         root.addView(Button(this).apply {
             text = "📞  تماس سریع با پدر"
             textSize = 15f
@@ -901,9 +951,13 @@ class MainActivity : Activity() {
             store.saveFatherContact(selected.first, selected.second)
             if (::fatherContactStatus.isInitialized) fatherContactStatus.text = fatherContactSummary()
             val shouldCall = pendingCallAfterContactSelection
+            val directCall = pendingDirectCallAfterContactSelection
             pendingCallAfterContactSelection = false
+            pendingDirectCallAfterContactSelection = false
             setStatus("مخاطب پدر به‌صورت رمزگذاری‌شده ذخیره شد.")
-            if (shouldCall) placeFatherCall()
+            if (shouldCall) {
+                if (directCall) placeFatherCallFromExplicitCommand() else placeFatherCall()
+            }
             return
         }
         if (requestCode == executionDocumentRequest) {
@@ -1077,30 +1131,65 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun handleVoiceTranscript(transcript: String) {
-        voiceActive = false
-        if (::voiceButton.isInitialized) {
-            voiceButton.isEnabled = true
-            voiceButton.text = "🎙  صحبت با سیا"
-        }
-        if (::transcriptView.isInitialized) transcriptView.text = transcript
-        val alias = VoiceIntentResolver.resolve(transcript)
-        if (alias == null) {
-            if (::plannerRequest.isInitialized) plannerRequest.setText(transcript)
-            val message = "متن گفتار ثبت شد، اما فرمان دستگاهی مشخصی پیدا نشد. متن در کادر برنامه‌ریز قرار گرفت تا آن را بررسی کنی؛ هیچ اقدام ناشناخته‌ای خودکار اجرا نشد."
-            setStatus(message)
-            voiceController.speak(message)
+    private fun submitTextCommand() {
+        val command = commandInput.text.toString().trim()
+        if (command.isBlank()) {
+            setStatus("ابتدا دستور یا پرسش خودت را بنویس.")
             return
         }
+        if (command.length > FreeAssistantAnswerRouter.MAX_QUESTION_CHARS) {
+            setStatus("متن دستور یا پرسش بیش از حد طولانی است.")
+            return
+        }
+        transcriptView.text = command
+        commandButton.isEnabled = false
+        commandButton.text = "در حال بررسی دستور…"
+        processUserCommand(command)
+    }
+
+    private fun handleVoiceTranscript(transcript: String) {
+        voiceActive = false
+        finishVoiceUi()
+        if (::transcriptView.isInitialized) transcriptView.text = transcript
+        processUserCommand(transcript)
+    }
+
+    /**
+     * Exact local intents can control only the app's implemented capabilities.
+     * Unknown natural language is treated as an AI question, never as executable code.
+     */
+    private fun processUserCommand(transcript: String) {
+        val question = VoiceIntentResolver.extractAssistantQuestion(transcript)
+        if (question != null) {
+            askAssistant(question)
+            return
+        }
+
+        val alias = VoiceIntentResolver.resolve(transcript)
+        if (alias == null) {
+            if (hasConfiguredAssistantProvider()) {
+                askAssistant(transcript)
+            } else {
+                if (::plannerRequest.isInitialized) plannerRequest.setText(transcript)
+                val message = "این عبارت فرمان مستقیم دستگاه نیست. برای پاسخ هوشمند، کلید Gemini یا OpenRouter را در بخش هوش مصنوعی ذخیره کن؛ هیچ عملیات ناشناخته‌ای اجرا نشد."
+                setStatus(message)
+                voiceController.speak(message)
+                resetCommandButton()
+            }
+            return
+        }
+
         if (alias == "call_father") {
-            runCatching { placeFatherCall() }
+            runCatching { placeFatherCallFromExplicitCommand() }
                 .onFailure {
                     val message = "برقراری تماس ناموفق بود: " + (it.message ?: "خطای نامشخص")
                     setStatus(message)
                     voiceController.speak(message)
                 }
+            resetCommandButton()
             return
         }
+
         runCatching {
             when (alias) {
                 "time" -> "ساعت فعلی: " + java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date())
@@ -1113,8 +1202,8 @@ class MainActivity : Activity() {
                 }
                 else -> {
                     launchAllowlisted(alias)
-                    if (alias == "chatgpt") "درخواست بازکردن ChatGPT به Android ارسال شد."
-                    else "درخواست بازکردن مرورگر به Android ارسال شد."
+                    if (alias == "chatgpt") "انجام شد؛ ChatGPT باز شد."
+                    else "انجام شد؛ مرورگر باز شد."
                 }
             }
         }.onSuccess { message ->
@@ -1125,10 +1214,60 @@ class MainActivity : Activity() {
             setStatus(message)
             voiceController.speak(message)
         }
+        resetCommandButton()
     }
 
-    private fun chooseFatherContact(forImmediateCall: Boolean = false) {
+    private fun hasConfiguredAssistantProvider(): Boolean =
+        runCatching {
+            store.providerApiKey("gemini").isNotBlank() ||
+                store.providerApiKey("openrouter").isNotBlank()
+        }.getOrDefault(false)
+
+    private fun resetCommandButton() {
+        if (::commandButton.isInitialized) {
+            commandButton.isEnabled = true
+            commandButton.text = "اجرای دستور متنی"
+        }
+    }
+
+    private fun askAssistant(question: String) {
+        if (question.isBlank() || question.length > FreeAssistantAnswerRouter.MAX_QUESTION_CHARS) {
+            val message = "پرسش خالی است یا بیش از حد طولانی است."
+            setStatus(message)
+            voiceController.speak(message)
+            resetCommandButton()
+            return
+        }
+        assistantAnswerView.text = "در حال دریافت پاسخ از دستیار هوشمند…"
+        commandButton.isEnabled = false
+        commandButton.text = "در حال پرسش از دستیار…"
+        setStatus("پرسش متنی به سرویس API متصل ارسال می‌شود؛ صدای خام میکروفون ارسال نمی‌شود.")
+        plannerExecutor.execute {
+            val result = runCatching { FreeAssistantAnswerRouter(store).answer(question) }
+            runOnUiThread {
+                resetCommandButton()
+                result.onSuccess { routed ->
+                    assistantAnswerView.text = routed.text + "\n\n" +
+                        "ارائه‌دهنده: " + routed.provider.label + " · مدل: " + routed.model
+                    val message = "پاسخ دستیار آماده شد."
+                    setStatus(message)
+                    voiceController.speak(routed.text)
+                }.onFailure { error ->
+                    val message = error.message ?: "دریافت پاسخ از دستیار ناموفق بود."
+                    assistantAnswerView.text = message
+                    setStatus(message)
+                    voiceController.speak(message)
+                }
+            }
+        }
+    }
+
+    private fun chooseFatherContact(
+        forImmediateCall: Boolean = false,
+        directCall: Boolean = false
+    ) {
         pendingCallAfterContactSelection = forImmediateCall
+        pendingDirectCallAfterContactSelection = directCall
         val picker = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
         runCatching { startActivityForResult(picker, fatherContactRequest) }
             .onFailure {
@@ -1146,7 +1285,41 @@ class MainActivity : Activity() {
         }
     }
 
-    /** A voice command opens a confirmation dialog; it never places a call by itself. */
+    /**
+     * A typed command submitted with the Execute button, or an exact final transcript
+     * from the foreground one-shot microphone session, is the user's explicit call intent.
+     * Android still controls the first-time CALL_PHONE runtime permission.
+     */
+    private fun placeFatherCallFromExplicitCommand() {
+        val number = store.fatherContactPhone()
+        if (number.isBlank()) {
+            val message = "مخاطب پدر هنوز انتخاب نشده است؛ ابتدا او را از مخاطبین انتخاب کن."
+            setStatus(message)
+            voiceController.speak(message)
+            chooseFatherContact(forImmediateCall = true, directCall = true)
+            return
+        }
+
+        val actionId = java.util.UUID.randomUUID().toString()
+        val decision = CapabilityCatalog.evaluate(
+            CapabilityId.CALL_INITIATE,
+            ActionEffect.EXTERNAL_COMMUNICATION,
+            ActionContext(
+                actionId = actionId,
+                appInForeground = activityInForeground,
+                confirmedActionIds = setOf(actionId)
+            )
+        )
+        if (!decision.allowed) {
+            val message = "سیاست امنیتی تماس را نپذیرفت: " + decision.reason
+            setStatus(message)
+            voiceController.speak(message)
+            return
+        }
+        requestCallPermissionAndPlace(number)
+    }
+
+    /** The manual quick-call button keeps a separate recipient confirmation dialog. */
     private fun placeFatherCall() {
         val number = store.fatherContactPhone()
         if (number.isBlank()) {
