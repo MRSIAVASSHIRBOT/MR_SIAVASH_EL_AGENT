@@ -143,33 +143,44 @@ class MainActivity : Activity() {
         setContentView(shell)
         selectPage(0)
         var root: LinearLayout = homeContent
-        homeContent.addView(TextView(this).apply {
-            text = "دستیار شخصی هوشمند"
-            textSize = 26f
-            setTextColor(Color.rgb(242, 246, 252))
-        }, fieldParams())
-        homeContent.addView(TextView(this).apply {
-            text = "MR SIAVASH EL AGENT  ·  کنترل‌پنل Android"
-            textSize = 13f
-            setTextColor(Color.rgb(95, 202, 176))
-        }, fieldParams())
-
-        root.addView(TextView(this).apply {
-            text = "MR SIAVASH EL AGENT"
-            textSize = 24f
-            setTextColor(Color.rgb(232, 238, 248))
-        })
-        root.addView(TextView(this).apply {
-            text = "Android companion · v0.6.0"
-            textSize = 14f
-            setTextColor(Color.rgb(161, 174, 195))
-        })
-        root.addView(TextView(this).apply {
-            text = "Device ID: ${store.deviceId()}"
-            textSize = 12f
-            setTextColor(Color.rgb(104, 196, 218))
-            setTextIsSelectable(true)
-        }, fieldParams())
+        val density = resources.displayMetrics.density
+        val heroCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * density).toInt(), (22 * density).toInt(), (20 * density).toInt(), (22 * density).toInt())
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(27, 74, 73), Color.rgb(18, 35, 51), Color.rgb(17, 26, 41))
+            ).apply {
+                cornerRadius = 24 * density
+                setStroke((1 * density).toInt(), Color.rgb(56, 111, 108))
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = "MR SIAVASH  ·  EL AGENT"
+                textSize = 12f
+                letterSpacing = 0.08f
+                setTextColor(Color.rgb(112, 225, 195))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "سلام، من سیا هستم"
+                textSize = 27f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Color.rgb(245, 249, 255))
+                setPadding(0, (10 * density).toInt(), 0, (6 * density).toInt())
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "دستور را با صدا بگو یا تایپ کن؛ متن فرمان و پاسخ هوشمند در همین صفحه نمایش داده می‌شود."
+                textSize = 14f
+                setLineSpacing(2 * density, 1f)
+                setTextColor(Color.rgb(204, 220, 230))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "نسخهٔ ۰٫۸٫۰"
+                textSize = 11f
+                setTextColor(Color.rgb(119, 191, 181))
+                setPadding(0, (12 * density).toInt(), 0, 0)
+            })
+        }
+        homeContent.addView(heroCard, fieldParams())
         root = settingsContent
         root.addView(TextView(this).apply {
             text = "اتصال دستگاه و مخاطب سریع"
@@ -276,6 +287,11 @@ class MainActivity : Activity() {
         }
         root.addView(voiceButton, buttonParams())
         root.addView(TextView(this).apply {
+            text = "روی دکمه بزن، فرمان را بگو و مکث کن؛ تشخیص گفتار پس از پایان صحبت خودکار تمام می‌شود."
+            textSize = 12f
+            setTextColor(Color.rgb(164, 184, 198))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
             text = "یا دستور را به‌صورت متنی وارد کن"
             textSize = 14f
             setTextColor(Color.rgb(95, 202, 176))
@@ -286,7 +302,15 @@ class MainActivity : Activity() {
             setHintTextColor(Color.rgb(142, 158, 180))
             minLines = 2
             maxLines = 4
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setPadding((16 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt(),
+                (16 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(21, 31, 46))
+                cornerRadius = 16 * resources.displayMetrics.density
+                setStroke((1 * resources.displayMetrics.density).toInt(), Color.rgb(50, 67, 87))
+            }
         }
         root.addView(commandInput, fieldParams())
         commandButton = Button(this).apply {
