@@ -1455,7 +1455,6 @@ class MainActivity : Activity() {
         if (target.isBlank()) return
         // Preserve the existing encrypted quick-contact shortcut where it is already configured.
         val normalizedTarget = normalizeDeviceText(target)
-        val savedFatherName = normalizeDeviceText(store.fatherContactName())
         val fatherAliases = setOf("پدر", "پدرم", "بابا", "بابام")
         if (normalizedTarget in fatherAliases && store.fatherContactPhone().isNotBlank()) {
             requestCallPermissionAndPlace(

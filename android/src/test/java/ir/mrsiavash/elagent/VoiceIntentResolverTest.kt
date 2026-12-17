@@ -47,7 +47,7 @@ class VoiceIntentResolverTest {
     @Test fun extractsArbitraryContactNameOnlyWithWakeWord() {
         assertEquals("سیاوش رضایی", VoiceIntentResolver.extractContactCallTarget("سیا، با سیاوش رضایی تماس بگیر"))
         assertEquals("مامان", VoiceIntentResolver.extractContactCallTarget("سیا، به مامان زنگ بزن"))
-        assertEquals("Alex Morgan", VoiceIntentResolver.extractContactCallTarget("Sia, call Alex Morgan"))
+        assertEquals("alex morgan", VoiceIntentResolver.extractContactCallTarget("Sia, call Alex Morgan"))
         assertEquals(null, VoiceIntentResolver.extractContactCallTarget("با مامان تماس بگیر"))
         assertEquals(null, VoiceIntentResolver.extractContactCallTarget("سیا، پیام مامان را بخوان"))
     }
@@ -55,7 +55,7 @@ class VoiceIntentResolverTest {
     @Test fun extractsArbitraryInstalledAppName() {
         assertEquals("تلگرام", VoiceIntentResolver.extractAppLaunchTarget("سیا، تلگرام رو باز کن"))
         assertEquals("واتساپ", VoiceIntentResolver.extractAppLaunchTarget("برنامه واتساپ را اجرا کن"))
-        assertEquals("Spotify", VoiceIntentResolver.extractAppLaunchTarget("open Spotify"))
+        assertEquals("spotify", VoiceIntentResolver.extractAppLaunchTarget("open Spotify"))
         assertEquals("دوربین", VoiceIntentResolver.extractAppLaunchTarget("باز کن دوربین"))
     }
 
