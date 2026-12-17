@@ -60,6 +60,8 @@ class MainActivity : Activity() {
     private val callPhoneRequest = 4106
     private val readContactsRequest = 4107
     private val postNotificationsRequest = 4108
+    private val genericPermissionRequest = 4109
+    private var pendingGenericPermissionLabel: String? = null
     private lateinit var accessStatusView: TextView
     private var pendingContactLookupName: String? = null
     private var pendingCallNumber: String? = null
@@ -1169,11 +1171,20 @@ class MainActivity : Activity() {
             else setStatus("مجوز میکروفون داده نشد؛ قابلیت صوتی غیرفعال ماند.")
             return
         }
+        if (requestCode == genericPermissionRequest) {
+            val label = pendingGenericPermissionLabel ?: "درخواست‌شده"
+            pendingGenericPermissionLabel = null
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            setStatus(if (granted) "مجوز $label فعال شد." else "مجوز $label داده نشد؛ این قابلیت فعال نمی‌شود.")
+            refreshAccessStatus()
+            return
+        }
         if (requestCode == postNotificationsRequest) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                 setStatus("مجوز اعلان‌ها فعال شد.")
             } else setStatus("مجوز اعلان‌ها داده نشد؛ قابلیت‌های وابسته به اعلان غیرفعال می‌مانند.")
             refreshAccessStatus()
+            return
         }
     }
 
@@ -1844,7 +1855,8 @@ class MainActivity : Activity() {
                         .setMessage("فقط برای قابلیت مرتبط استفاده می‌شود. Android خودش انتخاب نهایی را از تو می‌گیرد.")
                         .setNegativeButton("انصراف", null)
                         .setPositiveButton("درخواست از Android") { _, _ ->
-                            requestPermissions(arrayOf(permission), requestCode)
+                            pendingGenericPermissionLabel = label
+                            requestPermissions(arrayOf(permission), genericPermissionRequest)
                         }
                         .show()
                 }

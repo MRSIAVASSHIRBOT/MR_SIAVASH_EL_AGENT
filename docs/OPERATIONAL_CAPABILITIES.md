@@ -24,3 +24,27 @@ No unrestricted shell, arbitrary scripts/executable paths, hidden surveillance, 
 - Local/cloud routing is explicit and testable.
 - Sensitive actions have appropriate confirmations and audit.
 - Offline, timeout, permission denial, cancellation, duplicate task and recovery scenarios are covered by tests; real-device acceptance is separately recorded.
+
+
+## Android owner-granted capabilities (2026-12)
+
+The Android build uses explicit owner-controlled access paths. It does not request every permission at first launch.
+
+### Implemented in the Android preview
+- Per-permission requests for microphone, contacts, phone calls, and notifications.
+- A permission center linking to Android's Accessibility, Notification Listener, modify-system-settings, usage-access, notification-policy, and exact-alarm screens.
+- Accessibility navigation limited to explicit owner commands: Back, Home, Recents, Notifications, Quick Settings, and vertical scrolling. The service does not retrieve window content, inspect UI text, or click arbitrary controls.
+- Notification previews held in a bounded in-memory cache on the device. They are not written to disk, sent to an AI provider, or sent to the Hub.
+- Media volume control and, after owner-granted WRITE_SETTINGS access, screen brightness control.
+- Wi-Fi, internet, Bluetooth, and volume settings panels. These open Android UI; they do not bypass platform restrictions to toggle protected radios.
+
+### Not implemented / platform-gated
+- Always-on hotword capture: microphone foreground-service and while-in-use restrictions apply; a user-visible foreground session or supported assistant-role integration is required.
+- Full SMS inbox management and receiving: requires a complete default-SMS role implementation. Sending an SMS through a privileged background path is intentionally not exposed.
+- Full dialer/in-call interface: requires a compliant default Dialer role and a full InCallService.
+- Device-wide policy management, protected secure settings, silent installation, unrestricted app-private-data access, and privileged telephony APIs are unavailable to an ordinary sideloaded app.
+- Generic autonomous screen operation is deliberately excluded. Google Play prohibits Accessibility-based autonomous agents that independently plan and execute actions; any future UI automation must remain narrow, transparent, and directly owner-commanded.
+- Wi-Fi toggling by an ordinary app is restricted on Android 10+; use the official system panel. Other radio controls vary by OS/OEM.
+- Manage-all-files access is not requested: it is not needed for the current file picker, and it still cannot access other apps' private directories.
+
+All sensitive previews are local-only. Any future capability that transmits contact, notification, location, media, or screen content must get its own explicit disclosure and opt-in.

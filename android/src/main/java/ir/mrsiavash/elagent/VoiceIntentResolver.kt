@@ -60,22 +60,22 @@ object VoiceIntentResolver {
     )
     private val globalActionPatterns = listOf(
         "access_back" to Regex("^(?:برگرد|برگرد عقب|برو عقب|بازگشت|دکمه برگشت|go back|back)$"),
-        "access_home" to Regex("^(?:برو خانه|برو صفحه اصلی|صفحه خانه|خانه رو باز کن|go home|home screen)$"),
+        "access_home" to Regex("^(?:برو خانه|برو صفحه اصلی|صفحه خانه|خانه را باز کن|go home|home screen)$"),
         "access_recents" to Regex("^(?:برنامه های اخیر|برنامه های باز|اپ های اخیر|recent apps|open recents)$"),
-        "access_notifications" to Regex("^(?:اعلان ها رو باز کن|پنل اعلان ها|اعلان ها|notifications|open notifications)$"),
-        "access_quick_settings" to Regex("^(?:تنظیمات سریع رو باز کن|پنل تنظیمات سریع|quick settings|open quick settings)$"),
-        "access_scroll_down" to Regex("^(?:صفحه رو پایین ببر|پایین برو|اسکرول پایین|scroll down)$"),
-        "access_scroll_up" to Regex("^(?:صفحه رو بالا ببر|بالا برو|اسکرول بالا|scroll up)$"),
-        "notification_digest" to Regex("^(?:اعلان های اخیر رو نشون بده|اعلان های اخیر رو بخون|اعلان ها رو نمایش بده|show recent notifications)$"),
-        "volume_up" to Regex("^(?:صدای گوشی رو زیاد کن|صدا رو زیاد کن|صدای رسانه رو زیاد کن|volume up|turn volume up)$"),
-        "volume_down" to Regex("^(?:صدای گوشی رو کم کن|صدا رو کم کن|صدای رسانه رو کم کن|volume down|turn volume down)$"),
-        "volume_mute" to Regex("^(?:صدا رو قطع کن|صدای گوشی رو قطع کن|سایلنت کن|mute volume|mute)$"),
-        "brightness_up" to Regex("^(?:نور صفحه رو زیاد کن|روشنایی رو زیاد کن|brightness up|increase brightness)$"),
-        "brightness_down" to Regex("^(?:نور صفحه رو کم کن|روشنایی رو کم کن|brightness down|decrease brightness)$"),
-        "wifi_panel" to Regex("^(?:تنظیمات وای ?فای رو باز کن|پنل وای ?فای|wifi settings|open wifi settings)$"),
-        "internet_panel" to Regex("^(?:پنل اینترنت رو باز کن|تنظیمات اینترنت|اتصال اینترنت رو باز کن|internet panel|open internet settings)$"),
-        "bluetooth_panel" to Regex("^(?:تنظیمات بلوتوث رو باز کن|بلوتوث رو باز کن|bluetooth settings|open bluetooth settings)$"),
-        "volume_panel" to Regex("^(?:پنل صدا رو باز کن|تنظیمات صدا رو باز کن|volume panel|open volume settings)$")
+        "access_notifications" to Regex("^(?:اعلان ها را باز کن|پنل اعلان ها|اعلان ها|notifications|open notifications)$"),
+        "access_quick_settings" to Regex("^(?:تنظیمات سریع را باز کن|پنل تنظیمات سریع|quick settings|open quick settings)$"),
+        "access_scroll_down" to Regex("^(?:صفحه را پایین ببر|پایین برو|اسکرول پایین|scroll down)$"),
+        "access_scroll_up" to Regex("^(?:صفحه را بالا ببر|بالا برو|اسکرول بالا|scroll up)$"),
+        "notification_digest" to Regex("^(?:اعلان های اخیر را نشون بده|اعلان های اخیر را بخون|اعلان ها را نمایش بده|show recent notifications)$"),
+        "volume_up" to Regex("^(?:صدای گوشی را زیاد کن|صدا را زیاد کن|صدای رسانه را زیاد کن|volume up|turn volume up)$"),
+        "volume_down" to Regex("^(?:صدای گوشی را کم کن|صدا را کم کن|صدای رسانه را کم کن|volume down|turn volume down)$"),
+        "volume_mute" to Regex("^(?:صدا را قطع کن|صدای گوشی را قطع کن|سایلنت کن|mute volume|mute)$"),
+        "brightness_up" to Regex("^(?:نور صفحه را زیاد کن|روشنایی را زیاد کن|brightness up|increase brightness)$"),
+        "brightness_down" to Regex("^(?:نور صفحه را کم کن|روشنایی را کم کن|brightness down|decrease brightness)$"),
+        "wifi_panel" to Regex("^(?:تنظیمات وای ?فای را باز کن|پنل وای ?فای|wifi settings|open wifi settings)$"),
+        "internet_panel" to Regex("^(?:پنل اینترنت را باز کن|تنظیمات اینترنت|اتصال اینترنت را باز کن|internet panel|open internet settings)$"),
+        "bluetooth_panel" to Regex("^(?:تنظیمات بلوتوث را باز کن|بلوتوث را باز کن|bluetooth settings|open bluetooth settings)$"),
+        "volume_panel" to Regex("^(?:پنل صدا را باز کن|تنظیمات صدا را باز کن|volume panel|open volume settings)$")
     )
 
     /** Returns a contact name only for a command beginning with the explicit wake word. */
