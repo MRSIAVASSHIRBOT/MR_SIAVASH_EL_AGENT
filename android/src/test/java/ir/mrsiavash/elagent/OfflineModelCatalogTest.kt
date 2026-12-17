@@ -14,7 +14,7 @@ class OfflineModelCatalogTest {
     @Test fun speechModelsUseWhisperContainerAndMultilingualFiles() {
         val speechModels = OfflineModelCatalog.forEngine(OfflineModelEngine.WHISPER_CPP)
         assertEquals(2, speechModels.size)
-        assertTrue(speechModels.all { it.expectedMagic == "ggml" })
+        assertTrue(speechModels.all { it.expectedMagic == "lmgg" })
         assertTrue(speechModels.all { it.fileName.endsWith(".bin") })
     }
 
