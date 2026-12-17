@@ -1091,7 +1091,7 @@ class MainActivity : Activity() {
 
     private fun beginVoice() {
         voiceActive = voiceController.start()
-        voiceButton.text = if (voiceActive) "توقف فرمان صوتی" else "🎙  صحبت با سیا"
+        voiceButton.text = if (voiceActive) "توقف فرمان صوتی" else "🎙  دریافت دستور صوتی"
         if (!voiceActive) setStatus("تشخیص گفتار محلی در دسترس نیست؛ هیچ صدایی به Cloud ارسال نشد.")
     }
 
