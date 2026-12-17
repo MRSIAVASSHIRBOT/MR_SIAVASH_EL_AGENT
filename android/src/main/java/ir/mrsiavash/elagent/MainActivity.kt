@@ -266,7 +266,7 @@ class MainActivity : Activity() {
         root.addView(taskButton, buttonParams())
         root = homeContent
         voiceButton = Button(this).apply {
-            text = "🎙  صحبت با سیا"
+            text = "🎙  دریافت دستور صوتی"
             textSize = 18f
             isAllCaps = false
             minHeight = 72
@@ -299,12 +299,7 @@ class MainActivity : Activity() {
         }
         root.addView(commandButton, buttonParams())
         root.addView(TextView(this).apply {
-            text = "متن گفتار یا دستور ثبت‌شده"
-            textSize = 13f
-            setTextColor(Color.rgb(95, 202, 176))
-        }, fieldParams())
-        root.addView(TextView(this).apply {
-            text = "متن گفتار تشخیص‌داده‌شده"
+            text = "متن گفتار یا دستور متنی"
             textSize = 13f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
@@ -927,6 +922,7 @@ class MainActivity : Activity() {
             val selectedUri = if (resultCode == RESULT_OK) data?.data else null
             if (selectedUri == null) {
                 pendingCallAfterContactSelection = false
+                pendingDirectCallAfterContactSelection = false
                 setStatus("انتخاب مخاطب لغو شد؛ تماسی برقرار نشد.")
                 return
             }
@@ -945,6 +941,7 @@ class MainActivity : Activity() {
             }.getOrNull()
             if (selected == null) {
                 pendingCallAfterContactSelection = false
+                pendingDirectCallAfterContactSelection = false
                 setStatus("شمارهٔ معتبر از مخاطب انتخاب‌شده دریافت نشد.")
                 return
             }
@@ -1121,7 +1118,7 @@ class MainActivity : Activity() {
         voiceActive = false
         if (::voiceButton.isInitialized) {
             voiceButton.isEnabled = true
-            voiceButton.text = "🎙  صحبت با سیا"
+            voiceButton.text = "🎙  دریافت دستور صوتی"
         }
     }
 
@@ -1272,6 +1269,7 @@ class MainActivity : Activity() {
         runCatching { startActivityForResult(picker, fatherContactRequest) }
             .onFailure {
                 pendingCallAfterContactSelection = false
+                pendingDirectCallAfterContactSelection = false
                 setStatus("انتخاب‌گر مخاطبین در این دستگاه در دسترس نیست.")
             }
     }
@@ -1438,7 +1436,7 @@ class MainActivity : Activity() {
             voiceActive = false
             if (::voiceButton.isInitialized) {
                 voiceButton.isEnabled = true
-                voiceButton.text = "شروع فرمان صوتی (محلی)"
+                voiceButton.text = "🎙  دریافت دستور صوتی"
             }
         }
         super.onPause()
