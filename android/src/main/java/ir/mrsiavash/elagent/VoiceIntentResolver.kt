@@ -3,42 +3,40 @@ package ir.mrsiavash.elagent
 import java.util.Locale
 
 /**
- * Converts natural Persian/English phrases into a small set of explicit app capabilities.
+ * Interprets natural Persian/English phrasing for implemented app capabilities.
+ * This is intent parsing, not an enumerated list of complete allowed sentences.
  * Unknown phrases are questions for the assistant, never shell commands or arbitrary intents.
  */
 object VoiceIntentResolver {
-    private val browserPhrases = setOf(
-        "مرورگر را باز کن", "مرورگر باز کن", "اینترنت را باز کن", "برو توی اینترنت",
-        "وب را باز کن", "باز کردن مرورگر", "مرورگر را اجرا کن",
-        "open browser", "open the browser", "launch browser", "start browser"
+    private val browserRequest = Regex(
+        "^(?:مرورگر|اینترنت|وب)(?: را)? (?:باز کن|بازش کن|اجرا کن|راه اندازی کن)$"
     )
-    private val chatPhrases = setOf(
-        "چت جی پی تی را باز کن", "چت جی پی تی باز کن", "چت جی پی تی را اجرا کن",
-        "open chatgpt", "open chat gpt", "launch chatgpt", "start chatgpt"
+    private val browserReverseRequest = Regex(
+        "^(?:باز کن|بازش کن|اجرا کن) (?:مرورگر|اینترنت|وب)$"
     )
-    private val fatherCallPhrases = setOf(
-        "با پدر تماس بگیر", "با پدرم تماس بگیر", "به پدر زنگ بزن", "به پدرم زنگ بزن",
-        "با بابا تماس بگیر", "با بابام تماس بگیر", "به بابا زنگ بزن", "به بابام زنگ بزن",
-        "با پدر تماس بگیر لطفا", "با بابا تماس بگیر لطفا", "call father", "call dad"
+    private val browserEnglishRequest = Regex(
+        "^(?:open|launch|start) (?:the )?(?:browser|web browser)$"
     )
-    private val timePhrases = setOf(
-        "ساعت چنده", "ساعت چند است", "ساعت چند هست", "ساعت چند هستش",
-        "الان ساعت چنده", "الان ساعت چند است", "زمان فعلی", "زمان الان چنده",
-        "ساعت را بگو", "what time is it", "tell me the time", "what is the time"
+    private val chatGptRequest = Regex(
+        "^(?:چت جی پی تی|چت جیپیتی|chat ?gpt)(?: را)? (?:باز کن|بازش کن|اجرا کن|راه اندازی کن)$"
     )
-    private val datePhrases = setOf(
-        "امروز چندمه", "تاریخ امروز", "تاریخ امروز چیه", "تاریخ امروز چندمه",
-        "امروز چه تاریخیه", "تاریخ چندمه", "امروز تاریخ چنده",
-        "what is today's date", "what's the date", "what is the date today"
+    private val chatGptEnglishRequest = Regex(
+        "^(?:open|launch|start) (?:the )?chat ?gpt$"
     )
-    private val weekdayPhrases = setOf(
-        "امروز چه روزیه", "امروز چندشنبه است", "امروز چند شنبه است",
-        "امروز چندشنبه هست", "امروز چندشنبه هستش", "روز هفته چیه",
-        "امروز چه روزی است", "what day is it", "what day is today"
+    private val fatherCallRequest = Regex(
+        "^(?:با (?:پدرم?|بابام?) تماس بگیر|به (?:پدرم?|بابام?) زنگ بزن|call (?:my )?(?:father|dad))$"
     )
-    private val batteryPhrases = setOf(
-        "باتری چقدره", "شارژ باتری چقدره", "درصد باتری", "وضعیت باتری",
-        "باتری چند درصده", "battery level", "battery percentage"
+    private val timeRequest = Regex(
+        "^(?:الان )?(?:ساعت چند(?:ه| است| هست| هستش)?|زمان فعلی|زمان الان چنده|what time is it|tell me the time|what is the time)$"
+    )
+    private val dateRequest = Regex(
+        "^(?:امروز چندمه|تاریخ امروز(?: چیه| چندمه)?|امروز چه تاریخیه|تاریخ چندمه|امروز تاریخ چنده|what is today's date|what's the date|what is the date today)$"
+    )
+    private val weekdayRequest = Regex(
+        "^(?:امروز چه روزیه|امروز چند\\s*شنبه(?: است| هست| هستش)?|روز هفته چیه|امروز چه روزی است|what day is it|what day is today)$"
+    )
+    private val batteryRequest = Regex(
+        "^(?:باتری چقدره|شارژ باتری چقدره|درصد باتری|وضعیت باتری|باتری چند درصده|battery level|battery percentage)$"
     )
 
     /** Returns the natural-language question following an explicit "ask the assistant" phrase. */
@@ -64,19 +62,23 @@ object VoiceIntentResolver {
         return question.takeIf { it.length in 2..4_000 }
     }
 
-    /** Resolves only app capabilities implemented by this app. No arbitrary Android or shell command. */
+    /** Resolves implemented capabilities without requiring users to memorize exact full phrases. */
     fun resolve(transcript: String): String? {
         val command = normalize(transcript)
         if (command.isEmpty() || command.length > 160) return null
 
         return when {
-            command in fatherCallPhrases && hasWakeWord(transcript) -> "call_father"
-            command in browserPhrases -> "browser"
-            command in chatPhrases -> "chatgpt"
-            command in timePhrases || command.matches(Regex("^(الان )?ساعت چند(ه| است| هست| هستش)$")) -> "time"
-            command in datePhrases -> "date"
-            command in weekdayPhrases || command.matches(Regex("^امروز چند\\s*شنبه( است| هست| هستش)?$")) -> "weekday"
-            command in batteryPhrases -> "battery"
+            fatherCallRequest.matches(command) && hasWakeWord(transcript) -> "call_father"
+            browserRequest.matches(command) ||
+                browserReverseRequest.matches(command) ||
+                command == "برو توی اینترنت" ||
+                command == "برو اینترنت" ||
+                browserEnglishRequest.matches(command) -> "browser"
+            chatGptRequest.matches(command) || chatGptEnglishRequest.matches(command) -> "chatgpt"
+            timeRequest.matches(command) -> "time"
+            dateRequest.matches(command) -> "date"
+            weekdayRequest.matches(command) -> "weekday"
+            batteryRequest.matches(command) -> "battery"
             else -> null
         }
     }
