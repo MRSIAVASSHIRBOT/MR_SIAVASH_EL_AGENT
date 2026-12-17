@@ -52,7 +52,7 @@ All sensitive previews are local-only. Any future capability that transmits cont
 
 ### Local reminders (Android preview)
 - Explicit Persian/English relative reminders are parsed only when addressed to the local wake word.
-- Reminders are stored in the app's private local preferences and scheduled with inexact, power-aware alarms.
+- Reminders are stored synchronously in the app's private local preferences before scheduling, with a 100-item cap; alarms are inexact and power-aware.
 - The owner can list reminders or cancel all after an explicit confirmation.
 - Notification permission is requested when a reminder is created; if permission is later revoked, the reminder remains stored and is rescheduled when the app returns to the foreground.
 - Android reboot and package-replacement broadcasts restore pending schedules. Delivery timing is approximate and subject to Android power policy.

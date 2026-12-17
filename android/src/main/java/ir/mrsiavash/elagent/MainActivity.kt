@@ -1813,10 +1813,17 @@ class MainActivity : Activity() {
             .setMessage("تعداد $count یادآوری فعال لغو می‌شود. این کار فقط پس از تأیید تو انجام می‌شود.")
             .setNegativeButton("بازگشت", null)
             .setPositiveButton("لغو یادآوری‌ها") { _, _ ->
-                val removed = ReminderManager(this).cancelAll()
-                val message = "$removed یادآوری لغو شد."
-                setStatus(message)
-                voiceController.speak(message)
+                runCatching { ReminderManager(this).cancelAll() }
+                    .onSuccess { removed ->
+                        val message = "$removed یادآوری لغو شد."
+                        setStatus(message)
+                        voiceController.speak(message)
+                    }
+                    .onFailure { error ->
+                        val message = "لغو یادآوری‌ها ناموفق بود: " + (error.message ?: "خطای نامشخص")
+                        setStatus(message)
+                        voiceController.speak(message)
+                    }
             }
             .show()
     }

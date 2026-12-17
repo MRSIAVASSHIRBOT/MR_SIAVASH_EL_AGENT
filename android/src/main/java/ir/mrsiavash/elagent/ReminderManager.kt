@@ -34,13 +34,18 @@ class ReminderManager(context: Context) {
         require(draft.delayMillis in MIN_DELAY_MILLIS..MAX_DELAY_MILLIS)
         require(draft.message.length in 2..MAX_MESSAGE_LENGTH)
 
+        val existing = listUpcoming()
+        require(existing.size < MAX_REMINDERS) { "حداکثر ۱۰۰ یادآوری فعال قابل ثبت است." }
         val entry = ScheduledReminder(
             id = UUID.randomUUID().toString(),
             message = draft.message,
             triggerAtMillis = System.currentTimeMillis() + draft.delayMillis
         )
-        saveAll(listUpcoming() + entry)
-        arm(entry)
+        check(saveAll(existing + entry)) { "ذخیرهٔ پایدار یادآوری روی دستگاه ناموفق بود." }
+        runCatching { arm(entry) }.onFailure { error ->
+            saveAll(existing)
+            throw error
+        }
         return entry
     }
 
@@ -65,10 +70,11 @@ class ReminderManager(context: Context) {
     fun cancelAll(): Int {
         val entries = listUpcoming()
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (entries.isEmpty()) return 0
+        check(saveAll(emptyList())) { "ذخیرهٔ لغو یادآوری‌ها ناموفق بود؛ آلارم‌ها دست‌نخورده باقی ماندند." }
         entries.forEach { entry ->
             pendingIntentFor(entry, PendingIntent.FLAG_NO_CREATE)?.let(alarmManager::cancel)
         }
-        saveAll(emptyList())
         return entries.size
     }
 
@@ -143,15 +149,13 @@ class ReminderManager(context: Context) {
         )
     }
 
-    private fun replace(entry: ScheduledReminder) {
+    private fun replace(entry: ScheduledReminder): Boolean =
         saveAll(listUpcoming().map { if (it.id == entry.id) entry else it })
-    }
 
-    private fun remove(id: String) {
+    private fun remove(id: String): Boolean =
         saveAll(listUpcoming().filterNot { it.id == id })
-    }
 
-    private fun saveAll(entries: List<ScheduledReminder>) {
+    private fun saveAll(entries: List<ScheduledReminder>): Boolean {
         val array = JSONArray()
         entries.forEach { entry ->
             array.put(
@@ -161,7 +165,7 @@ class ReminderManager(context: Context) {
                     .put("trigger_at", entry.triggerAtMillis)
             )
         }
-        preferences.edit().putString(KEY_REMINDERS, array.toString()).apply()
+        return preferences.edit().putString(KEY_REMINDERS, array.toString()).commit()
     }
 
     companion object {
@@ -174,6 +178,7 @@ class ReminderManager(context: Context) {
         private const val MIN_DELAY_MILLIS = 60_000L
         private const val MAX_DELAY_MILLIS = 7L * 24L * 60L * 60L * 1000L
         private const val MAX_MESSAGE_LENGTH = 120
+        private const val MAX_REMINDERS = 100
 
         fun ensureNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
