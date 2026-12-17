@@ -75,7 +75,9 @@ object VoiceIntentResolver {
         "wifi_panel" to Regex("^(?:تنظیمات وای ?فای را باز کن|پنل وای ?فای|wifi settings|open wifi settings)$"),
         "internet_panel" to Regex("^(?:پنل اینترنت را باز کن|تنظیمات اینترنت|اتصال اینترنت را باز کن|internet panel|open internet settings)$"),
         "bluetooth_panel" to Regex("^(?:تنظیمات بلوتوث را باز کن|بلوتوث را باز کن|bluetooth settings|open bluetooth settings)$"),
-        "volume_panel" to Regex("^(?:پنل صدا را باز کن|تنظیمات صدا را باز کن|volume panel|open volume settings)$")
+        "volume_panel" to Regex("^(?:پنل صدا را باز کن|تنظیمات صدا را باز کن|volume panel|open volume settings)$"),
+        "show_reminders" to Regex("^(?:یادآوری ها|یادآوری های من|فهرست یادآوری ها)(?: را)? (?:نشون بده|نمایش بده|بگو)$|^(?:show|list) reminders$"),
+        "cancel_all_reminders" to Regex("^(?:همه یادآوری ها را لغو کن|تمام یادآوری ها را پاک کن|یادآوری ها را لغو کن|cancel all reminders)$")
     )
 
     /** Returns a contact name only for a command beginning with the explicit wake word. */
@@ -116,9 +118,8 @@ object VoiceIntentResolver {
         if (command.isEmpty() || command.length > 160) return null
 
         return when {
-            globalActionPatterns.firstOrNull { (alias, pattern) ->
-                pattern.matches(command) && hasWakeWord(transcript)
-            }?.first != null -> globalActionPatterns.first { it.second.matches(command) }.first
+            hasWakeWord(transcript) && globalActionPatterns.any { it.second.matches(command) } ->
+                globalActionPatterns.first { it.second.matches(command) }.first
             flashlightOnRequest.matches(command) -> "flashlight_on"
             flashlightOffRequest.matches(command) -> "flashlight_off"
             fatherCallRequest.matches(command) && hasWakeWord(transcript) -> "call_father"
@@ -159,7 +160,7 @@ object VoiceIntentResolver {
         return question.takeIf { it.length in 2..4_000 }
     }
 
-    private fun hasWakeWord(transcript: String): Boolean {
+    internal fun hasWakeWord(transcript: String): Boolean {
         val raw = transcript.lowercase(Locale.ROOT)
             .replace("ي", "ی")
             .replace("ى", "ی")

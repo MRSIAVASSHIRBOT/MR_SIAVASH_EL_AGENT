@@ -97,6 +97,12 @@ class VoiceIntentResolverTest {
         assertEquals(null, VoiceIntentResolver.resolve("اعلان‌های اخیر رو نشون بده"))
     }
 
+    @Test fun resolvesReminderListAndCancelCommands() {
+        assertEquals("show_reminders", VoiceIntentResolver.resolve("سیا، یادآوری‌های من را نمایش بده"))
+        assertEquals("cancel_all_reminders", VoiceIntentResolver.resolve("سیا، همه یادآوری‌ها را لغو کن"))
+        assertEquals(null, VoiceIntentResolver.resolve("همه یادآوری‌ها را لغو کن"))
+    }
+
     @Test fun resolvesUsefulLocalDeviceQueries() {
         assertEquals("time", VoiceIntentResolver.resolve("سیا ساعت چنده"))
         assertEquals("date", VoiceIntentResolver.resolve("امروز چندمه"))

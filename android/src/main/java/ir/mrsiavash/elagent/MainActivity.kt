@@ -20,6 +20,9 @@ import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.AlarmManager
 import android.content.ComponentName
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
@@ -61,6 +64,8 @@ class MainActivity : Activity() {
     private val readContactsRequest = 4107
     private val postNotificationsRequest = 4108
     private val genericPermissionRequest = 4109
+    private val reminderPermissionRequest = 4110
+    private var pendingReminderDraft: ReminderDraft? = null
     private var pendingGenericPermissionLabel: String? = null
     private lateinit var accessStatusView: TextView
     private var pendingContactLookupName: String? = null
@@ -86,6 +91,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SecureStore(this)
+        ReminderManager.ensureNotificationChannel(this)
         executionSession = runCatching {
             store.executionSnapshot()?.let { AgentPlanExecutionSession.restore(it) }
         }.onFailure {
@@ -396,6 +402,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
         addPermissionCenterControls(root)
+        addReminderControls(root)
         root.addView(Button(this).apply {
             text = "مدیریت مدل‌های آفلاین · Whisper و LLM"
             isAllCaps = false
@@ -1171,6 +1178,18 @@ class MainActivity : Activity() {
             else setStatus("مجوز میکروفون داده نشد؛ قابلیت صوتی غیرفعال ماند.")
             return
         }
+        if (requestCode == reminderPermissionRequest) {
+            val draft = pendingReminderDraft
+            pendingReminderDraft = null
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            if (granted && draft != null) scheduleReminder(draft)
+            else {
+                setStatus("مجوز اعلان‌ها داده نشد؛ یادآوری ساخته نشد تا بی‌صدا از دست نرود.")
+                voiceController.speak("مجوز اعلان‌ها داده نشد. یادآوری ساخته نشد.")
+            }
+            refreshAccessStatus()
+            return
+        }
         if (requestCode == genericPermissionRequest) {
             val label = pendingGenericPermissionLabel ?: "درخواست‌شده"
             pendingGenericPermissionLabel = null
@@ -1230,6 +1249,13 @@ class MainActivity : Activity() {
      * Unknown natural language is treated as an AI question, never as executable code.
      */
     private fun processUserCommand(transcript: String) {
+        val reminder = ReminderCommandParser.parse(transcript)
+        if (reminder != null) {
+            requestReminderNotificationPermission(reminder)
+            resetCommandButton()
+            return
+        }
+
         val question = VoiceIntentResolver.extractAssistantQuestion(transcript)
         if (question != null) {
             askAssistant(question)
@@ -1260,6 +1286,17 @@ class MainActivity : Activity() {
                 voiceController.speak(message)
                 resetCommandButton()
             }
+            return
+        }
+
+        if (alias == "show_reminders") {
+            showReminders()
+            resetCommandButton()
+            return
+        }
+        if (alias == "cancel_all_reminders") {
+            confirmCancelAllReminders()
+            resetCommandButton()
             return
         }
 
@@ -1697,6 +1734,112 @@ class MainActivity : Activity() {
                     .onFailure { setStatus("صفحهٔ تنظیمات در این دستگاه در دسترس نیست: ${it.message ?: "خطای Android"}") }
             }
             .show()
+    }
+
+    private fun requestReminderNotificationPermission(draft: ReminderDraft) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingReminderDraft = draft
+            AlertDialog.Builder(this)
+                .setTitle("مجوز اعلان برای یادآوری")
+                .setMessage(
+                    "برای اینکه یادآوری در زمان مقرر به تو نمایش داده شود، EL_AGENT به مجوز اعلان نیاز دارد. " +
+                        "متن یادآوری فقط روی همین گوشی ذخیره می‌شود. بدون این مجوز، یادآوری ساخته نمی‌شود."
+                )
+                .setNegativeButton("انصراف") { _, _ ->
+                    pendingReminderDraft = null
+                    setStatus("ساخت یادآوری لغو شد.")
+                }
+                .setPositiveButton("درخواست مجوز از Android") { _, _ ->
+                    requestPermissions(
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        reminderPermissionRequest
+                    )
+                }
+                .show()
+            return
+        }
+        scheduleReminder(draft)
+    }
+
+    private fun scheduleReminder(draft: ReminderDraft) {
+        runCatching { ReminderManager(this).schedule(draft) }
+            .onSuccess { entry ->
+                val whenText = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale("fa", "IR"))
+                    .format(Date(entry.triggerAtMillis))
+                val message = "یادآوری ثبت شد: «\${entry.message}»؛ حدوداً در $whenText به تو اعلان می‌دهم."
+                setStatus(message)
+                voiceController.speak("یادآوری ثبت شد.")
+            }
+            .onFailure { error ->
+                val message = "ثبت یادآوری ناموفق بود: \${error.message ?: "خطای نامشخص"}"
+                setStatus(message)
+                voiceController.speak(message)
+            }
+    }
+
+    private fun showReminders() {
+        val entries = ReminderManager(this).listUpcoming()
+        if (entries.isEmpty()) {
+            val message = "یادآوری فعالی ثبت نشده است."
+            setStatus(message)
+            voiceController.speak(message)
+            return
+        }
+        val formatter = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale("fa", "IR"))
+        val text = entries.joinToString("\\n\\n") { entry ->
+            val time = formatter.format(Date(entry.triggerAtMillis))
+            "• \${entry.message}\\n$time"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("یادآوری‌های فعال")
+            .setMessage(text)
+            .setPositiveButton("بستن", null)
+            .setNeutralButton("لغو همه") { _, _ -> confirmCancelAllReminders() }
+            .show()
+        setStatus("\${entries.size} یادآوری فعال ثبت شده است.")
+    }
+
+    private fun confirmCancelAllReminders() {
+        val count = ReminderManager(this).listUpcoming().size
+        if (count == 0) {
+            setStatus("یادآوری فعالی برای لغو وجود ندارد.")
+            voiceController.speak("یادآوری فعالی وجود ندارد.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("لغو همهٔ یادآوری‌ها؟")
+            .setMessage("تعداد $count یادآوری فعال لغو می‌شود. این کار فقط پس از تأیید تو انجام می‌شود.")
+            .setNegativeButton("بازگشت", null)
+            .setPositiveButton("لغو یادآوری‌ها") { _, _ ->
+                val removed = ReminderManager(this).cancelAll()
+                val message = "$removed یادآوری لغو شد."
+                setStatus(message)
+                voiceController.speak(message)
+            }
+            .show()
+    }
+
+    private fun addReminderControls(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "یادآوری‌های محلی"
+            textSize = 17f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "مثال: «سیا، ۵ دقیقه دیگه یادم بنداز آب بخور». یادآوری‌ها روی همین دستگاه ذخیره می‌شوند و بعد از راه‌اندازی مجدد گوشی دوباره زمان‌بندی خواهند شد. زمان اعلان ممکن است با سیاست صرفه‌جویی باتری Android کمی جابه‌جا شود."
+            textSize = 12f
+            setTextColor(Color.rgb(172, 186, 202))
+        }, fieldParams())
+        root.addView(Button(this).apply {
+            text = "نمایش یادآوری‌های فعال"
+            setOnClickListener { showReminders() }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "لغو همهٔ یادآوری‌ها"
+            setOnClickListener { confirmCancelAllReminders() }
+        }, buttonParams())
     }
 
     private fun addPermissionCenterControls(root: LinearLayout) {
