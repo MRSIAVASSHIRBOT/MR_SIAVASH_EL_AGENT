@@ -44,6 +44,29 @@ class VoiceIntentResolverTest {
         assertEquals(null, VoiceIntentResolver.resolve("call dad"))
     }
 
+    @Test fun extractsArbitraryContactNameOnlyWithWakeWord() {
+        assertEquals("سیاوش رضایی", VoiceIntentResolver.extractContactCallTarget("سیا، با سیاوش رضایی تماس بگیر"))
+        assertEquals("مامان", VoiceIntentResolver.extractContactCallTarget("سیا، به مامان زنگ بزن"))
+        assertEquals("Alex Morgan", VoiceIntentResolver.extractContactCallTarget("Sia, call Alex Morgan"))
+        assertEquals(null, VoiceIntentResolver.extractContactCallTarget("با مامان تماس بگیر"))
+        assertEquals(null, VoiceIntentResolver.extractContactCallTarget("سیا، پیام مامان را بخوان"))
+    }
+
+    @Test fun extractsArbitraryInstalledAppName() {
+        assertEquals("تلگرام", VoiceIntentResolver.extractAppLaunchTarget("سیا، تلگرام رو باز کن"))
+        assertEquals("واتساپ", VoiceIntentResolver.extractAppLaunchTarget("برنامه واتساپ را اجرا کن"))
+        assertEquals("Spotify", VoiceIntentResolver.extractAppLaunchTarget("open Spotify"))
+        assertEquals("دوربین", VoiceIntentResolver.extractAppLaunchTarget("باز کن دوربین"))
+    }
+
+    @Test fun resolvesFlashlightAndSpokenTimeCommands() {
+        assertEquals("flashlight_on", VoiceIntentResolver.resolve("سیا، چراغ رو روشن کن"))
+        assertEquals("flashlight_on", VoiceIntentResolver.resolve("چراغ قوه را روشن کن"))
+        assertEquals("flashlight_off", VoiceIntentResolver.resolve("سیا فلش را خاموش کن"))
+        assertEquals("time", VoiceIntentResolver.resolve("سیا، ساعت رو بگو"))
+        assertEquals("time", VoiceIntentResolver.resolve("ساعت را بگو"))
+    }
+
     @Test fun resolvesUsefulLocalDeviceQueries() {
         assertEquals("time", VoiceIntentResolver.resolve("سیا ساعت چنده"))
         assertEquals("date", VoiceIntentResolver.resolve("امروز چندمه"))

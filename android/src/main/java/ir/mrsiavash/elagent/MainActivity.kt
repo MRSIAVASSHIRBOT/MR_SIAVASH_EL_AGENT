@@ -5,6 +5,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.content.Intent
@@ -48,6 +50,10 @@ class MainActivity : Activity() {
     private val recordAudioRequest = 4102
     private val fatherContactRequest = 4105
     private val callPhoneRequest = 4106
+    private val readContactsRequest = 4107
+    private var pendingContactLookupName: String? = null
+    private var pendingCallNumber: String? = null
+    private var pendingCallName: String? = null
     private var pendingCallAfterContactSelection = false
     private var pendingDirectCallAfterContactSelection = false
     private var pendingCallAfterPermission = false
@@ -367,7 +373,7 @@ class MainActivity : Activity() {
             setOnClickListener { placeFatherCall() }
         }, buttonParams())
         root.addView(TextView(this).apply {
-            text = "برای فرمان صوتی، دکمه را بزن و پس از فعال‌شدن میکروفون صحبت کن. اگر مدل Whisper وارد شده باشد، همان استفاده می‌شود؛ در غیر این صورت تشخیص‌گر آفلاین Android امتحان می‌شود."
+            text = "فرمان‌های نمونه: «سیا، ساعت رو بگو»؛ «سیا، چراغ رو روشن کن»؛ «سیا، تلگرام رو باز کن»؛ «سیا، به [نام مخاطب] زنگ بزن». تشخیص گفتار در این نسخه با دکمه و در حالت فعال‌بودن برنامه انجام می‌شود."
             textSize = 12f
             setTextColor(Color.rgb(172, 186, 202))
         }, fieldParams())
@@ -1124,11 +1130,26 @@ class MainActivity : Activity() {
         if (requestCode == callPhoneRequest) {
             val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
             val shouldCall = pendingCallAfterPermission
+            val number = pendingCallNumber ?: store.fatherContactPhone()
+            val name = pendingCallName ?: store.fatherContactName().ifBlank { "پدر" }
             pendingCallAfterPermission = false
-            if (granted && shouldCall) executeFatherCall()
+            pendingCallNumber = null
+            pendingCallName = null
+            if (granted && shouldCall) executePhoneCall(number, name)
             else if (!granted) {
                 setStatus("مجوز تماس تلفنی صادر نشد؛ هیچ تماسی برقرار نشد.")
                 voiceController.speak("مجوز تماس تلفنی صادر نشد.")
+            }
+            return
+        }
+        if (requestCode == readContactsRequest) {
+            val target = pendingContactLookupName
+            pendingContactLookupName = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && !target.isNullOrBlank()) {
+                findAndCallContact(target)
+            } else {
+                setStatus("برای جست‌وجوی نام مخاطب، مجوز خواندن مخاطبین لازم است؛ هیچ شماره‌ای خوانده یا تماسی برقرار نشد.")
+                voiceController.speak("مجوز دسترسی به مخاطبین داده نشد.")
             }
             return
         }
@@ -1186,8 +1207,21 @@ class MainActivity : Activity() {
             return
         }
 
+        val contactTarget = VoiceIntentResolver.extractContactCallTarget(transcript)
+        if (contactTarget != null) {
+            requestContactCall(contactTarget)
+            resetCommandButton()
+            return
+        }
+
         val alias = VoiceIntentResolver.resolve(transcript)
         if (alias == null) {
+            val appTarget = VoiceIntentResolver.extractAppLaunchTarget(transcript)
+            if (appTarget != null) {
+                launchInstalledAppByName(appTarget)
+                resetCommandButton()
+                return
+            }
             if (hasConfiguredAssistantProvider()) {
                 askAssistant(transcript)
             } else {
@@ -1221,6 +1255,8 @@ class MainActivity : Activity() {
                         .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
                     if (level in 0..100) "شارژ باتری: " + level + " درصد" else "وضعیت شارژ باتری در دسترس نیست."
                 }
+                "flashlight_on" -> setFlashlight(true)
+                "flashlight_off" -> setFlashlight(false)
                 else -> {
                     launchAllowlisted(alias)
                     if (alias == "chatgpt") "انجام شد؛ ChatGPT باز شد."
@@ -1359,17 +1395,44 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun requestCallPermissionAndPlace(number: String) {
+    private fun requestCallPermissionAndPlace(
+        number: String,
+        contactName: String = store.fatherContactName().ifBlank { "پدر" }
+    ) {
+        if (number.isBlank()) {
+            setStatus("شمارهٔ مخاطب در دسترس نیست؛ تماسی برقرار نشد.")
+            return
+        }
+        val actionId = java.util.UUID.randomUUID().toString()
+        val decision = CapabilityCatalog.evaluate(
+            CapabilityId.CALL_INITIATE,
+            ActionEffect.EXTERNAL_COMMUNICATION,
+            ActionContext(
+                actionId = actionId,
+                appInForeground = activityInForeground,
+                confirmedActionIds = setOf(actionId)
+            )
+        )
+        if (!decision.allowed) {
+            setStatus("سیاست امنیتی تماس را نپذیرفت: " + decision.reason)
+            return
+        }
+        pendingCallNumber = number
+        pendingCallName = contactName
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             pendingCallAfterPermission = true
             requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), callPhoneRequest)
-            setStatus("پس از تأیید مجوز Android، تماس برقرار می‌شود.")
+            setStatus("Android برای تماس مستقیم به مجوز تماس نیاز دارد؛ پس از تأیید، تماس با $contactName آغاز می‌شود.")
             return
         }
-        executeFatherCall(number)
+        executePhoneCall(number, contactName)
     }
 
     private fun executeFatherCall(number: String = store.fatherContactPhone()) {
+        executePhoneCall(number, store.fatherContactName().ifBlank { "پدر" })
+    }
+
+    private fun executePhoneCall(number: String, contactName: String) {
         if (number.isBlank()) {
             setStatus("شمارهٔ مخاطب در دسترس نیست؛ تماسی برقرار نشد.")
             return
@@ -1377,10 +1440,230 @@ class MainActivity : Activity() {
         runCatching {
             startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
         }.onSuccess {
-            setStatus("در حال تماس با ${store.fatherContactName().ifBlank { "پدر" }}…")
-            voiceController.speak("در حال تماس با پدر.")
+            setStatus("در حال تماس با $contactName…")
+            voiceController.speak("در حال تماس با $contactName.")
         }.onFailure {
             setStatus("برنامهٔ تماس تلفنی در دسترس نیست: ${it.message ?: "خطای نامشخص"}")
+            voiceController.speak("برقراری تماس ممکن نشد.")
+        }
+    }
+
+    private data class ContactCandidate(val name: String, val number: String)
+    private data class LaunchableApp(val label: String, val packageName: String, val activityName: String)
+
+    private fun requestContactCall(target: String) {
+        if (target.isBlank()) return
+        // Preserve the existing encrypted quick-contact shortcut where it is already configured.
+        val normalizedTarget = normalizeDeviceText(target)
+        val savedFatherName = normalizeDeviceText(store.fatherContactName())
+        val fatherAliases = setOf("پدر", "پدرم", "بابا", "بابام")
+        if (normalizedTarget in fatherAliases && store.fatherContactPhone().isNotBlank()) {
+            requestCallPermissionAndPlace(
+                store.fatherContactPhone(),
+                store.fatherContactName().ifBlank { "پدر" }
+            )
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingContactLookupName = target
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), readContactsRequest)
+            setStatus("برای پیدا کردن «$target» در دفترچه تلفن، مجوز مخاطبین Android را تأیید کن. جست‌وجو فقط روی همین گوشی انجام می‌شود.")
+            return
+        }
+        findAndCallContact(target)
+    }
+
+    private fun findAndCallContact(target: String) {
+        val query = normalizeDeviceText(target)
+        if (query.isBlank()) {
+            setStatus("نام مخاطب قابل تشخیص نیست؛ تماسی برقرار نشد.")
+            return
+        }
+        val candidates = mutableListOf<ContactCandidate>()
+        runCatching {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null,
+                null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex).orEmpty().trim()
+                    val number = cursor.getString(numberIndex).orEmpty().filter { it.isDigit() || it == '+' }
+                    if (name.isNotBlank() && number.length in 3..20) {
+                        candidates += ContactCandidate(name, number)
+                    }
+                }
+            }
+        }.onFailure {
+            setStatus("خواندن مخاطبین ناموفق بود: ${it.message ?: "خطای دسترسی"}")
+            return
+        }
+        val terms = when (query) {
+            "پدر", "پدرم", "بابا", "بابام" -> listOf("پدر", "پدرم", "بابا", "بابام")
+            "مادر", "مادرم", "مامان", "مامانم" -> listOf("مادر", "مادرم", "مامان", "مامانم")
+            else -> listOf(query)
+        }
+        val ranked = candidates.distinctBy { normalizeDeviceText(it.name) + "|" + it.number }
+            .mapNotNull { candidate ->
+                val name = normalizeDeviceText(candidate.name)
+                val score = terms.maxOfOrNull { term ->
+                    when {
+                        name == term -> 100
+                        name.startsWith("$term ") -> 80
+                        name.contains(term) -> 60
+                        term.contains(name) && name.length >= 3 -> 40
+                        else -> 0
+                    }
+                } ?: 0
+                if (score > 0) score to candidate else null
+            }.sortedByDescending { it.first }
+
+        if (ranked.isEmpty()) {
+            val message = "مخاطبی با نام «$target» و شمارهٔ تلفن پیدا نشد؛ هیچ تماسی برقرار نشد."
+            setStatus(message)
+            voiceController.speak(message)
+            return
+        }
+        val bestScore = ranked.first().first
+        val matches = ranked.filter { it.first == bestScore }.map { it.second }
+            .distinctBy { it.name + "|" + it.number }
+        if (matches.size == 1) {
+            requestCallPermissionAndPlace(matches.first().number, matches.first().name)
+            return
+        }
+        val labels = matches.map { "${it.name}  ·  ${it.number}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("چند نتیجه برای «$target» پیدا شد")
+            .setItems(labels) { _, which ->
+                if (which in matches.indices) {
+                    val chosen = matches[which]
+                    requestCallPermissionAndPlace(chosen.number, chosen.name)
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+        setStatus("چند مخاطب یا شمارهٔ مشابه پیدا شد؛ پیش از تماس، خودت یکی را انتخاب کن.")
+    }
+
+    private fun normalizeDeviceText(value: String): String =
+        value.lowercase(java.util.Locale.ROOT)
+            .replace("ي", "ی")
+            .replace("ى", "ی")
+            .replace("ك", "ک")
+            .replace("‌", " ")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    private fun setFlashlight(enabled: Boolean): String {
+        val manager = getSystemService(CAMERA_SERVICE) as CameraManager
+        val cameraId = manager.cameraIdList.firstOrNull { id ->
+            manager.getCameraCharacteristics(id)
+                .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        } ?: throw IllegalStateException("چراغ‌قوهٔ قابل‌کنترل روی این دستگاه پیدا نشد.")
+        manager.setTorchMode(cameraId, enabled)
+        return if (enabled) "چراغ‌قوه روشن شد." else "چراغ‌قوه خاموش شد."
+    }
+
+    private fun appSearchTerms(target: String): List<String> {
+        val normalized = normalizeDeviceText(target)
+        val aliases = when (normalized) {
+            "تلگرام" -> listOf("telegram")
+            "واتساپ", "واتس اپ" -> listOf("whatsapp")
+            "اینستاگرام" -> listOf("instagram")
+            "یوتیوب" -> listOf("youtube")
+            "کروم" -> listOf("chrome", "google chrome")
+            "دوربین" -> listOf("camera")
+            "ماشین حساب", "حسابگر" -> listOf("calculator")
+            "تنظیمات" -> listOf("settings")
+            "پیامک", "پیام ها" -> listOf("messages", "messaging")
+            "نقشه" -> listOf("maps")
+            "گالری" -> listOf("gallery", "photos")
+            else -> emptyList()
+        }
+        return (listOf(normalized) + aliases).distinct().filter { it.isNotBlank() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchInstalledAppByName(target: String) {
+        val terms = appSearchTerms(target)
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = runCatching {
+            packageManager.queryIntentActivities(launcherIntent, 0)
+                .filter { it.activityInfo != null && it.activityInfo.packageName != packageName }
+                .groupBy { it.activityInfo.packageName }
+                .values.map { it.first() }
+                .map { info ->
+                    LaunchableApp(
+                        info.loadLabel(packageManager).toString(),
+                        info.activityInfo.packageName,
+                        info.activityInfo.name
+                    )
+                }
+        }.getOrElse {
+            setStatus("فهرست برنامه‌های قابل اجرا از Android دریافت نشد.")
+            return
+        }
+        val ranked = apps.mapNotNull { app ->
+            val label = normalizeDeviceText(app.label)
+            val packageLabel = normalizeDeviceText(app.packageName.replace('.', ' '))
+            val score = terms.maxOfOrNull { term ->
+                when {
+                    label == term -> 100
+                    label.startsWith(term) -> 85
+                    label.contains(term) -> 70
+                    packageLabel.contains(term) -> 60
+                    term.contains(label) && label.length >= 3 -> 40
+                    else -> 0
+                }
+            } ?: 0
+            if (score > 0) score to app else null
+        }.sortedByDescending { it.first }
+
+        if (ranked.isEmpty()) {
+            val message = "برنامهٔ «$target» پیدا نشد. ممکن است نصب نباشد یا در فهرست برنامه‌های قابل اجرا نمایش داده نشود."
+            setStatus(message)
+            voiceController.speak(message)
+            return
+        }
+        val bestScore = ranked.first().first
+        val matches = ranked.filter { it.first == bestScore }.map { it.second }
+        if (matches.size == 1) {
+            launchSelectedApp(matches.first())
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("چند برنامه با نام «$target» پیدا شد")
+            .setItems(matches.map { it.label }.toTypedArray()) { _, which ->
+                if (which in matches.indices) launchSelectedApp(matches[which])
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+        setStatus("چند برنامهٔ مشابه پیدا شد؛ یکی را انتخاب کن.")
+    }
+
+    private fun launchSelectedApp(app: LaunchableApp) {
+        runCatching {
+            startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(app.packageName, app.activityName)
+            )
+        }.onSuccess {
+            val message = "برنامهٔ ${app.label} باز شد."
+            setStatus(message)
+            voiceController.speak(message)
+        }.onFailure {
+            val message = "باز کردن برنامهٔ ${app.label} ناموفق بود: ${it.message ?: "خطای Android"}"
+            setStatus(message)
+            voiceController.speak(message)
         }
     }
 

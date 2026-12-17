@@ -3,9 +3,8 @@ package ir.mrsiavash.elagent
 import java.util.Locale
 
 /**
- * Interprets natural Persian/English phrasing for implemented app capabilities.
- * This is intent parsing, not an enumerated list of complete allowed sentences.
- * Unknown phrases are questions for the assistant, never shell commands or arbitrary intents.
+ * Resolves explicit, local device intents. Unknown phrases remain questions and are never
+ * converted into shell commands or arbitrary Android intents.
  */
 object VoiceIntentResolver {
     private val browserRequest = Regex(
@@ -26,8 +25,29 @@ object VoiceIntentResolver {
     private val fatherCallRequest = Regex(
         "^(?:با (?:پدرم?|بابام?) تماس بگیر|به (?:پدرم?|بابام?) زنگ بزن|call (?:my )?(?:father|dad))$"
     )
+    private val contactCallRequest = Regex(
+        "^(?:با|به) (.+?) (?:تماس بگیر|زنگ بزن|تلفن کن)$"
+    )
+    private val contactCallEnglishRequest = Regex(
+        "^(?:call|phone) (?:my )?(.+)$"
+    )
+    private val appOpenRequest = Regex(
+        "^(?:(?:برنامه|اپلیکیشن|اپ) )?(.+?) (?:را )?(?:باز کن|بازش کن|اجرا کن|راه اندازی کن|بالا بیار)$"
+    )
+    private val appOpenEnglishRequest = Regex(
+        "^(?:open|launch|start) (?:the )?(.+)$"
+    )
+    private val appOpenReverseRequest = Regex(
+        "^(?:باز کن|بازش کن|اجرا کن) (?:برنامه )?(.+)$"
+    )
+    private val flashlightOnRequest = Regex(
+        "^(?:(?:چراغ(?: قوه)?|فلش|فلاش)(?: را)? (?:روشن|فعال) کن|(?:روشن|فعال) کن (?:چراغ(?: قوه)?|فلش|فلاش))$"
+    )
+    private val flashlightOffRequest = Regex(
+        "^(?:(?:چراغ(?: قوه)?|فلش|فلاش)(?: را)? (?:خاموش|غیرفعال) کن|(?:خاموش|غیرفعال) کن (?:چراغ(?: قوه)?|فلش|فلاش))$"
+    )
     private val timeRequest = Regex(
-        "^(?:الان )?(?:ساعت چند(?:ه| است| هست| هستش)?|زمان فعلی|زمان الان چنده|what time is it|tell me the time|what is the time)$"
+        "^(?:(?:الان )?(?:ساعت چند(?:ه| است| هست| هستش)?|ساعت (?:را بگو|بگو)|زمان فعلی|زمان الان چنده|زمان را بگو)|what time is it|tell me the time|what is the time)$"
     )
     private val dateRequest = Regex(
         "^(?:امروز چندمه|تاریخ امروز(?: چیه| چندمه)?|امروز چه تاریخیه|تاریخ چندمه|امروز تاریخ چنده|what is today's date|what's the date|what is the date today)$"
@@ -38,6 +58,61 @@ object VoiceIntentResolver {
     private val batteryRequest = Regex(
         "^(?:باتری چقدره|شارژ باتری چقدره|درصد باتری|وضعیت باتری|باتری چند درصده|battery level|battery percentage)$"
     )
+
+    /** Returns a contact name only for a command beginning with the explicit wake word. */
+    fun extractContactCallTarget(transcript: String): String? {
+        if (!hasWakeWord(transcript)) return null
+        val command = normalize(transcript)
+        val match = contactCallRequest.matchEntire(command)
+            ?: contactCallEnglishRequest.matchEntire(command)
+            ?: return null
+        val target = match.groupValues[1].trim()
+            .removePrefix("مخاطب ")
+            .removePrefix("contact ")
+            .trim()
+        return target.takeIf { it.length in 2..80 && it.any(Char::isLetterOrDigit) }
+    }
+
+    /** Extracts a requested app label, not a package name or executable instruction. */
+    fun extractAppLaunchTarget(transcript: String): String? {
+        val command = normalize(transcript)
+        if (command.isEmpty() || command.length > 160) return null
+        val match = appOpenRequest.matchEntire(command)
+            ?: appOpenEnglishRequest.matchEntire(command)
+            ?: appOpenReverseRequest.matchEntire(command)
+            ?: return null
+        val target = match.groupValues[1].trim()
+            .removePrefix("برنامه ")
+            .removePrefix("اپلیکیشن ")
+            .removePrefix("اپ ")
+            .trim()
+            .removeSuffix(" را")
+            .trim()
+        return target.takeIf { it.length in 2..80 && it.any(Char::isLetterOrDigit) }
+    }
+
+    /** Resolves implemented local capabilities without requiring one memorized sentence. */
+    fun resolve(transcript: String): String? {
+        val command = normalize(transcript)
+        if (command.isEmpty() || command.length > 160) return null
+
+        return when {
+            flashlightOnRequest.matches(command) -> "flashlight_on"
+            flashlightOffRequest.matches(command) -> "flashlight_off"
+            fatherCallRequest.matches(command) && hasWakeWord(transcript) -> "call_father"
+            browserRequest.matches(command) ||
+                browserReverseRequest.matches(command) ||
+                command == "برو توی اینترنت" ||
+                command == "برو اینترنت" ||
+                browserEnglishRequest.matches(command) -> "browser"
+            chatGptRequest.matches(command) || chatGptEnglishRequest.matches(command) -> "chatgpt"
+            timeRequest.matches(command) -> "time"
+            dateRequest.matches(command) -> "date"
+            weekdayRequest.matches(command) -> "weekday"
+            batteryRequest.matches(command) -> "battery"
+            else -> null
+        }
+    }
 
     /** Returns the natural-language question following an explicit "ask the assistant" phrase. */
     fun extractAssistantQuestion(transcript: String): String? {
@@ -60,27 +135,6 @@ object VoiceIntentResolver {
         val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
         val question = normalized.removePrefix(prefix).trim().removePrefix("که ").trim()
         return question.takeIf { it.length in 2..4_000 }
-    }
-
-    /** Resolves implemented capabilities without requiring users to memorize exact full phrases. */
-    fun resolve(transcript: String): String? {
-        val command = normalize(transcript)
-        if (command.isEmpty() || command.length > 160) return null
-
-        return when {
-            fatherCallRequest.matches(command) && hasWakeWord(transcript) -> "call_father"
-            browserRequest.matches(command) ||
-                browserReverseRequest.matches(command) ||
-                command == "برو توی اینترنت" ||
-                command == "برو اینترنت" ||
-                browserEnglishRequest.matches(command) -> "browser"
-            chatGptRequest.matches(command) || chatGptEnglishRequest.matches(command) -> "chatgpt"
-            timeRequest.matches(command) -> "time"
-            dateRequest.matches(command) -> "date"
-            weekdayRequest.matches(command) -> "weekday"
-            batteryRequest.matches(command) -> "battery"
-            else -> null
-        }
     }
 
     private fun hasWakeWord(transcript: String): Boolean {
@@ -115,7 +169,6 @@ object VoiceIntentResolver {
             command = command.removePrefix(it).trim()
         }
 
-        // Treat colloquial "رو" as an independent word only.
         return Regex("(^|\\s)رو(?=\\s|$)").replace(command) { match ->
             match.groupValues[1] + "را"
         }.replace(Regex("\\s+"), " ").trim()
