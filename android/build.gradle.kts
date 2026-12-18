@@ -8,6 +8,8 @@ plugins {
 }
 
 val whisperTinyAsset = layout.projectDirectory.file("src/main/assets/whisper/ggml-tiny.bin")
+val persianTtsArchive = layout.buildDirectory.file("downloads/vits-piper-fa_IR-gyro-medium.tar.bz2")
+val persianTtsAssetDir = layout.projectDirectory.dir("src/main/assets/tts/vits-piper-fa_IR-gyro-medium")
 val downloadWhisperTinyModel by tasks.registering {
     outputs.file(whisperTinyAsset)
     doLast {
@@ -60,6 +62,71 @@ val downloadWhisperTinyModel by tasks.registering {
     }
 }
 
+val downloadPersianTtsModel by tasks.registering {
+    val archive = persianTtsArchive.get().asFile
+    val modelFile = persianTtsAssetDir.file("fa_IR-gyro-medium.onnx").asFile
+    outputs.file(modelFile)
+    doLast {
+        val expected = "75dc485f0c0528b1b07800464e5c72f4229339919525b3f634aa89690988d30e"
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(128 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (modelFile.isFile && modelFile.length() > 10L * 1024L * 1024L) return@doLast
+        archive.parentFile.mkdirs()
+        if (!archive.isFile || sha256(archive) != expected) {
+            val staging = File(archive.parentFile, archive.name + ".part")
+            try {
+                val connection = URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium.tar.bz2")
+                    .openConnection().apply {
+                        connectTimeout = 20000
+                        readTimeout = 120000
+                        setRequestProperty("User-Agent", "MR-SIAVASH-EL-AGENT-Android-Build")
+                    }
+                connection.getInputStream().use { input ->
+                    staging.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            check(total <= 90L * 1024L * 1024L) { "Persian TTS archive exceeds size limit" }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                check(staging.length() in (50L * 1024L * 1024L)..(90L * 1024L * 1024L)) {
+                    "Persian TTS archive has an invalid size"
+                }
+                check(sha256(staging) == expected) { "Persian TTS archive SHA-256 verification failed" }
+                if (archive.exists()) archive.delete()
+                check(staging.renameTo(archive)) { "Could not move verified Persian TTS archive into place" }
+            } finally {
+                staging.delete()
+            }
+        }
+        persianTtsAssetDir.asFile.deleteRecursively()
+        persianTtsAssetDir.asFile.parentFile.mkdirs()
+        copy {
+            from(tarTree(resources.bzip2(archive)))
+            into(persianTtsAssetDir.asFile.parentFile)
+        }
+        check(modelFile.isFile && modelFile.length() > 10L * 1024L * 1024L) {
+            "Persian TTS model extraction failed or produced an invalid model"
+        }
+        check(persianTtsAssetDir.file("tokens.txt").asFile.isFile) { "Persian TTS tokens are missing" }
+    }
+}
+
 android {
     namespace = "ir.mrsiavash.elagent"
     compileSdk = 35
@@ -89,7 +156,7 @@ android {
     }
 
     androidResources {
-        noCompress += "bin"
+        noCompress += listOf("bin", "onnx")
     }
 
     buildTypes {
@@ -113,10 +180,12 @@ android {
 }
 
 tasks.named("preBuild").configure {
-    dependsOn(downloadWhisperTinyModel)
+    dependsOn(downloadWhisperTinyModel, downloadPersianTtsModel)
 }
 
 dependencies {
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
+    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
