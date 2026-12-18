@@ -375,9 +375,9 @@ class MainActivity : Activity() {
                         taskButton.isEnabled = true
                         result.onSuccess { claim ->
                             if (!hub.isPaired()) {
-                                setStatus("Device was unpaired while checking Hub tasks. No approval will be shown; Hub will expire any unreported lease.")
+                                setStatus("اتصال دستگاه هنگام بررسی تغییر کرد؛ هیچ اقدامی تأیید یا اجرا نشد.")
                             } else if (claim == null) {
-                                setStatus("No supported app.launch task is queued, or an unsupported task was safely rejected.")
+                                setStatus("کار پشتیبانی‌شده‌ای برای اجرا پیدا نشد.")
                             } else {
                                 showTaskApproval(claim)
                             }
@@ -539,7 +539,7 @@ class MainActivity : Activity() {
             }
         }, buttonParams())
         documentPreview = TextView(this).apply {
-            text = "فایل فقط پس از انتخاب مستقیم شما خوانده می‌شود. پیش‌نمایش متنی حداکثر ۶۴ کیلوبایت است و به Cloud ارسال نمی‌شود."
+            text = "فایل فقط پس از انتخاب تو خوانده می‌شود؛ پیش‌نمایش تا ۶۴ کیلوبایت است و به فضای ابری فرستاده نمی‌شود."
             textSize = 13f
             setTextColor(Color.rgb(214, 225, 238))
             setTextIsSelectable(true)
@@ -562,7 +562,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(232, 238, 248))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "کلیدها روی همین گوشی و در فضای امن برنامه نگهداری می‌شوند. اگر سرویس اول پاسخ ندهد، سرویس رایگان بعدی امتحان می‌شود. برای کنترل هزینه، وضعیت طرح و Billing حساب خودت را در پنل همان سرویس بررسی کن."
+            text = "کلیدها در فضای امن همین گوشی نگهداری می‌شوند. اگر سرویس اول پاسخ ندهد، سرویس بعدی امتحان می‌شود. برای کنترل هزینه، طرح و وضعیت صورتحساب حسابت را در پنل همان سرویس ببین."
             textSize = 12f
             setTextColor(Color.rgb(185, 198, 216))
         }, fieldParams())
@@ -579,7 +579,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(185, 198, 216))
         }, fieldParams())
         plannerRequest = EditText(this).apply {
-            hint = "درخواستت را بنویس؛ مثلاً: مرورگر را باز کن و این صفحه را نمایش بده."
+            hint = "چه کاری می‌خوای انجام بدی؟ درخواستت رو کوتاه و روشن بنویس."
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(142, 158, 180))
             minLines = 3
@@ -587,14 +587,14 @@ class MainActivity : Activity() {
         }
         root.addView(plannerRequest, fieldParams())
         plannerButton = Button(this).apply {
-            text = "ساخت برنامهٔ اجرایی (بدون اجرا)"
+            text = "بررسی درخواست"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(74, 145, 210))
             setTextColor(Color.BLACK)
             setOnClickListener { generatePlan() }
         }
         root.addView(plannerButton, buttonParams())
         plannerOutput = TextView(this).apply {
-            text = "طرح ساخته‌شده اینجا نمایش داده می‌شود. هیچ مرحله‌ای صرفاً با تولید طرح اجرا نخواهد شد."
+            text = "اینجا مراحل پیشنهادی را می‌بینی؛ اجرای هر مرحله فقط پس از تأیید تو انجام می‌شود."
             textSize = 14f
             setTextColor(Color.rgb(232, 238, 248))
             setTextIsSelectable(true)
@@ -607,14 +607,14 @@ class MainActivity : Activity() {
             }
         }
         executionStatus = TextView(this).apply {
-            text = "پس از تولید طرح، هر مرحله با تأیید جداگانهٔ شما اجرا می‌شود."
+            text = "پیش از هر اقدام، از تو تأیید می‌گیرم."
             textSize = 13f
             setTextColor(Color.rgb(185, 198, 216))
             setTextIsSelectable(true)
         }
         root.addView(executionStatus, fieldParams())
         executionNextButton = Button(this).apply {
-            text = "بررسی و اجرای مرحلهٔ بعد"
+            text = "تأیید و اجرای مرحلهٔ بعد"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(74, 145, 210))
             setTextColor(Color.BLACK)
             visibility = ViewGroup.GONE
@@ -622,7 +622,7 @@ class MainActivity : Activity() {
         }
         root.addView(executionNextButton, buttonParams())
         executionVerifyButton = Button(this).apply {
-            text = "نتیجه را بررسی کردم؛ تکمیل مرحله"
+            text = "مرحله را بررسی کردم"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(27, 35, 50))
             setTextColor(Color.rgb(104, 196, 218))
             visibility = ViewGroup.GONE
@@ -1990,12 +1990,12 @@ class MainActivity : Activity() {
 
     private fun addPermissionCenterControls(root: LinearLayout) {
         root.addView(TextView(this).apply {
-            text = "مرکز دسترسی‌های مالک"
+            text = "مرکز مجوزها"
             textSize = 20f
             setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "هیچ دسترسی حساسی خودکار فعال نمی‌شود. هر گزینه به‌صورت جداگانه توضیح داده می‌شود و فعال‌سازی نهایی در صفحهٔ رسمی Android با خود مالک است."
+            text = "هر دسترسی فقط وقتی لازم باشد درخواست می‌شود. توضیحش را می‌بینی و انتخاب نهایی همیشه با خودت است."
             textSize = 12f
             setTextColor(Color.rgb(172, 186, 202))
         }, fieldParams())
@@ -2016,7 +2016,7 @@ class MainActivity : Activity() {
         }, buttonParams())
 
         root.addView(TextView(this).apply {
-            text = "مجوزهای زمان اجرا"
+            text = "مجوزهای برنامه"
             textSize = 16f
             setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
@@ -2028,12 +2028,12 @@ class MainActivity : Activity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "دسترسی‌های ویژهٔ Android"
+            text = "دسترسی‌های ویژهٔ اندروید"
             textSize = 16f
             setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
         root.addView(Button(this).apply {
-            text = "فعال‌سازی کنترل محدود رابط گوشی · Accessibility"
+            text = "فعال‌سازی پیمایش محدود رابط گوشی"
             setOnClickListener {
                 showOwnerDisclosure(
                     "دسترسی Accessibility",
@@ -2043,7 +2043,7 @@ class MainActivity : Activity() {
             }
         }, buttonParams())
         root.addView(Button(this).apply {
-            text = "دسترسی اعلان‌ها · Notification Listener"
+            text = "دسترسی خواندن اعلان‌ها"
             setOnClickListener {
                 showOwnerDisclosure(
                     "دسترسی به اعلان‌ها",
@@ -2130,7 +2130,7 @@ class MainActivity : Activity() {
         }, buttonParams())
 
         root.addView(TextView(this).apply {
-            text = "پنل‌های سریع سیستم"
+            text = "میان‌برهای تنظیمات گوشی"
             textSize = 16f
             setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
@@ -2158,7 +2158,7 @@ class MainActivity : Activity() {
         requestCode: Int
     ) {
         root.addView(Button(this).apply {
-            text = "مجوز $label را بررسی/درخواست کن"
+            text = "بررسی یا درخواست دسترسی: $label"
             setOnClickListener {
                 if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
                     setStatus("مجوز $label از قبل فعال است.")
@@ -2245,7 +2245,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "این کنترل‌ها از جلسهٔ رسانه‌ای فعال Android استفاده می‌کنند و به مجوز Notification Listener نیاز دارند. اگر برنامهٔ پخش از فرمان پشتیبانی نکند، تغییری انجام نمی‌شود."
+            text = "برای کنترل پخش، دسترسی اعلان‌ها را از تنظیمات Android فعال کن. اگر برنامهٔ پخش از فرمانی پشتیبانی نکند، تغییری انجام نمی‌شود."
             textSize = 12f
             setTextColor(Color.rgb(172, 186, 202))
         }, fieldParams())
