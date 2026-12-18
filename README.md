@@ -198,30 +198,42 @@ The owner can explicitly request a one-shot system snapshot with `el-agent syste
 - No keystroke logging, hidden monitoring, credential extraction, unrestricted file access, or unattended external messages/publishing.
 - Run as the normal desktop user, not elevated administrator.
 
-## Android companion preview
+## Android companion preview (0.9.0)
 
-The native Android project is in `android/`. It adds stable per-installation identity, Android Keystore AES-GCM credential storage, owner-initiated Hub pairing, HTTPS-only Hub communication, short-lived token refresh, a WorkManager heartbeat, and explicit local ChatGPT/browser launch.
+The native Android project is in `android/`. Preview 0.9.0 refreshes the home screen and multi-accent visual system, groups device tools by task, adds quick actions, and replaces the fixed father-contact shortcut with spoken-name contact lookup. It retains Android Keystore credential storage, owner-initiated Hub pairing, HTTPS-only Hub communication, a WorkManager heartbeat, and foreground-only owner-approved Hub app-launch tasks.
 
-### Planner and local models
+### Offline voice
 
-- The AI Planner creates bounded typed plans and validates every proposed operation on-device before an execution session is created.
-- The zero-cost-first online provider chain is Google Gemini API Free tier (`gemini-4-hydrogen`) followed by OpenRouter's free-model router (`openrouter/free`). Only locally saved keys are used; there is no paid-provider fallback, automatic upgrade, or credit purchase. The Google project must remain on the Free tier with billing disabled; the app cannot inspect billing settings. Provider quotas and privacy terms can change, and free-tier prompts may be used to improve provider services. Do not submit sensitive information.
-- Each execution step requires a separate owner confirmation and passes the Android capability policy. External intents remain pending until the owner returns and acknowledges the result; selected documents are read only after the Android system picker grants read access.
-- Optional offline Whisper and GGUF models can be imported from an owner-selected file into app-private storage. The importer enforces file-size bounds and container magic, but these structural checks are not a cryptographic authenticity guarantee. Use only model files from trusted sources.
-- Planner requests contain only the typed text prompt. Files, microphone audio, screenshots, Hub credentials, and local memory are excluded.
+- Whisper Tiny is bundled for local speech-to-text. Voice capture starts only after the user presses the microphone button; there is no always-on wake-word listener.
+- Tiny-Ava v2 is bundled for Persian and English text-to-speech. Persian voices **Parisa** and **Mana** are selectable. Speech is enabled by default and runs locally through ONNX Runtime; Android's system Persian TTS voice is not required.
+- Speech settings include enable/disable, speed, volume, pause, resume, and stop. The model is loaded on first speech use to reduce startup memory use.
+- Voice model files are pinned to an upstream source commit and their Git blob hashes are checked during the Android build. Model and code attributions are included in the APK and shown in Settings.
+- Spoken contact names are searched locally. If multiple contacts match, the user must choose the intended result. Android's contact and phone permissions remain under the user's control.
 
-### Voice and Hub task boundaries
+### AI and reviewed execution
 
-- Push-to-talk uses the device's on-device recognizer where supported; microphone permission is requested at runtime, each capture is bounded, and listening stops when the activity leaves the foreground. There is no always-on wake-word detection or cloud speech fallback.
-- A recognized call command only opens a confirmation dialog. A separate tap on **تماس** and Android's `CALL_PHONE` runtime permission are required before a call to the owner-selected contact can start.
-- Android can manually claim a Hub `app.launch` task from the Tools screen while the app is in the foreground. Each launch requires an explicit approve/reject dialog and supports only ChatGPT/browser. Android does **not** support remote screenshots, arbitrary app control, unattended background task execution, or shared memory.
-- Physical-device acceptance, Hub Staging round-trip, and revocation/expiry acceptance remain pending.
+- The assistant keeps up to six recent question/answer turns in app memory for follow-up context. **گفت‌وگوی تازه** clears that context. It is not persisted across app restarts.
+- Persian replies use a shorter, natural conversational style. Device actions remain separate from AI answers: model output is never converted into an executable device command.
+- Online Q&A and planning require a user-configured provider key. Only typed text is sent to the selected provider; microphone audio, local files, screenshots, Hub credentials, and device telemetry are excluded from those prompts.
+- The zero-cost-first provider chain is Google Gemini Free tier followed by OpenRouter's free-model route. Provider quotas and terms can change; review each provider's billing and data-use settings before use.
+- Each proposed plan step passes local policy and requires separate owner confirmation. The app does not accept arbitrary shell commands or unrestricted cross-app control.
 
-Build a debug APK:
+### Android boundaries and build
+
+- Android 8.0 (API 26) or newer; this preview APK targets `arm64-v8a`.
+- The preview package uses a separate `.preview` application ID, so it can coexist with the stable app. Permissions, provider keys, and app data are separate.
+- Android can manually claim a Hub `app.launch` task only while the app is in the foreground. Each launch requires on-device approval and supports only fixed ChatGPT/browser aliases.
+- Android does **not** support remote screenshots, arbitrary app control, unattended background task execution, or shared memory.
+- This is a debug/preview APK, not a Play Store production release. Physical-device acceptance, live Hub Staging, and revocation/expiry acceptance remain pending.
+
+Build and run the Android unit tests:
 ```bash
-gradle --no-daemon :android:assembleDebug
+gradle --no-daemon :android:testDebugUnitTest :android:assembleDebug
 ```
-The APK is written to `android/build/outputs/apk/debug/android-debug.apk` (the exact generated filename may include the module name). See [Android quick start](docs/android-quickstart.md) for pairing and installation notes.
+The build downloads the pinned Whisper Tiny and Tiny-Ava assets, verifies their hashes, and bundles them into the APK. The output is under `android/build/outputs/apk/debug/`. See [Android quick start](docs/android-quickstart.md) for installation, permissions, and pairing.
+
+Third-party notices and licenses are available in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and inside the app under Settings → **دربارهٔ صدا و مجوزها**.
+
 
 ## Development
 
@@ -232,4 +244,4 @@ See docs/ROADMAP.md and docs/SECURITY.md. CI tests Windows and Linux with Python
 
 ## Status
 
-Windows version 0.2.0 provides owner-initiated Hub pairing, rotating scoped device credentials, local-first text inference, and push-to-talk. The Windows install bundle is built and its CLI entry point is verified by the main-branch CI workflow. The Windows Hub task consumer is merged on main in PR #49. PR #55 merged the L15 runtime-supervision slice and owner-confirmed Windows workspace/process operations. Exact-head CI, security and Android build checks passed before merge; physical Windows/Android and live Hub Staging acceptance remain pending. Android companion preview 0.5.0 includes the merged foreground-only Hub `app.launch` consumer from PR #25, a reviewed AI planner, optional offline models, and explicit call confirmation. Hub Staging and physical-device acceptance remain pending.
+Windows version 0.2.0 provides owner-initiated Hub pairing, rotating scoped device credentials, local-first text inference, and push-to-talk. The Windows install bundle is built and its CLI entry point is verified by the main-branch CI workflow. The Windows Hub task consumer is merged on main in PR #49. PR #55 merged the L15 runtime-supervision slice and owner-confirmed Windows workspace/process operations. Exact-head CI, security and Android build checks passed before merge; physical Windows/Android and live Hub Staging acceptance remain pending. Android companion preview 0.9.0 includes bundled offline Whisper Tiny speech recognition, Tiny-Ava Persian/English speech output, contextual assistant chat, refreshed multi-accent UI, and foreground-only owner-approved Hub `app.launch` tasks. Physical-device and live Hub acceptance remain pending. Hub Staging and physical-device acceptance remain pending.
