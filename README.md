@@ -200,7 +200,7 @@ The owner can explicitly request a one-shot system snapshot with `el-agent syste
 
 ## Android companion preview (0.9.0)
 
-The native Android project is in `android/`. Preview 0.9.0 refreshes the home screen and multi-accent visual system, groups device tools by task, adds quick actions, and replaces the fixed father-contact shortcut with spoken-name contact lookup. It retains Android Keystore credential storage, owner-initiated Hub pairing, HTTPS-only Hub communication, a WorkManager heartbeat, and foreground-only owner-approved Hub app-launch tasks.
+The native Android project is in `android/`. Preview 0.9.0 refreshes the home screen and multi-accent visual system, groups device tools by task, adds quick actions, and uses spoken-name contact lookup without a saved quick-contact shortcut. It retains Android Keystore credential storage, owner-initiated Hub pairing, HTTPS-only Hub communication, a WorkManager heartbeat, and foreground-only owner-approved Hub app-launch tasks.
 
 ### Offline voice
 
