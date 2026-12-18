@@ -67,6 +67,9 @@ class MainActivity : Activity() {
     private lateinit var commandInput: EditText
     private lateinit var commandButton: Button
     private lateinit var assistantAnswerView: TextView
+    private lateinit var aiConversationView: TextView
+    private lateinit var aiQuestionInput: EditText
+    private lateinit var aiQuestionButton: Button
     private lateinit var hubUrl: EditText
     private lateinit var pairingCode: EditText
     private lateinit var voiceController: LocalVoiceController
@@ -566,6 +569,51 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(104, 196, 218))
         }, fieldParams())
         root.addView(TextView(this).apply {
+            text = "گفت‌وگو با سیا"
+            textSize = 18f
+            setTextColor(Color.rgb(67, 174, 193))
+        }, fieldParams())
+        aiQuestionInput = EditText(this).apply {
+            hint = "سؤالت رو بنویس یا ادامهٔ گفت‌وگو رو بپرس…"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(142, 158, 180))
+            minLines = 2
+            maxLines = 4
+        }
+        root.addView(aiQuestionInput, fieldParams())
+        aiQuestionButton = Button(this).apply {
+            text = "ارسال پرسش"
+            isAllCaps = false
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(67, 174, 193))
+            setTextColor(Color.rgb(8, 24, 35))
+            setOnClickListener { askAssistant(aiQuestionInput.text.toString().trim()) }
+        }
+        root.addView(aiQuestionButton, buttonParams())
+        aiConversationView = TextView(this).apply {
+            text = "گفت‌وگو از اینجا شروع می‌شود. می‌توانی به چند پیام اخیر اشاره کنی."
+            textSize = 14f
+            setTextColor(Color.rgb(232, 238, 248))
+            setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt())
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(28, 37, 61), Color.rgb(38, 35, 67))
+            ).apply { cornerRadius = 18 * density }
+            setTextIsSelectable(true)
+        }
+        root.addView(aiConversationView, fieldParams())
+        root.addView(Button(this).apply {
+            text = "گفت‌وگوی تازه"
+            isAllCaps = false
+            setOnClickListener {
+                assistantAnswerRouter.clearConversation()
+                visibleAssistantTurns.clear()
+                val emptyMessage = "گفت‌وگوی تازه آماده است."
+                assistantAnswerView.text = emptyMessage
+                aiConversationView.text = emptyMessage
+                setStatus("گفت‌وگوی قبلی از حافظهٔ موقت پاک شد.")
+            }
+        }, buttonParams())
+        root.addView(TextView(this).apply {
             text = "اتصال به مدل‌های هوش مصنوعی"
             textSize = 14f
             setTextColor(Color.rgb(232, 238, 248))
@@ -583,7 +631,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(185, 198, 216))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "برای پاسخ آنلاین، فقط متن پرسش به سرویس انتخاب‌شده فرستاده می‌شود؛ صدای میکروفون، فایل‌ها و اطلاعات دستگاه ارسال نمی‌شوند. فرمان‌های دستگاه جداگانه و با قابلیت‌های محدود خود برنامه اجرا می‌شوند."
+            text = "برای پاسخ آنلاین، فقط متن پرسش یا متن تشخیص‌داده‌شده از گفتار به سرویس فرستاده می‌شود؛ صدای خام میکروفون، فایل‌ها و اطلاعات دستگاه ارسال نمی‌شوند. فرمان‌های دستگاه جداگانه و با قابلیت‌های محدود خود برنامه اجرا می‌شوند."
             textSize = 12f
             setTextColor(Color.rgb(185, 198, 216))
         }, fieldParams())
@@ -1523,6 +1571,7 @@ class MainActivity : Activity() {
             styled.setSpan(StyleSpan(Typeface.BOLD), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         assistantAnswerView.text = styled
+        if (::aiConversationView.isInitialized) aiConversationView.text = SpannableStringBuilder(styled)
     }
 
     private fun askAssistant(question: String) {
@@ -1534,13 +1583,17 @@ class MainActivity : Activity() {
             return
         }
         assistantAnswerView.text = "دارم بررسی می‌کنم…"
+        if (::aiConversationView.isInitialized) aiConversationView.text = "دارم بررسی می‌کنم…"
         commandButton.isEnabled = false
-        commandButton.text = "در حال پرسش از دستیار…"
+        commandButton.text = "در حال پاسخ‌گویی…"
+        if (::aiQuestionButton.isInitialized) aiQuestionButton.isEnabled = false
         setStatus("در حال پاسخ‌گویی…")
         plannerExecutor.execute {
             val result = runCatching { assistantAnswerRouter.answer(question) }
             runOnUiThread {
                 resetCommandButton()
+                if (::aiQuestionButton.isInitialized) aiQuestionButton.isEnabled = true
+                if (::aiQuestionInput.isInitialized) aiQuestionInput.setText("")
                 result.onSuccess { routed ->
                     visibleAssistantTurns += "شما\n$question\n\nسیا\n${routed.text}"
                     while (visibleAssistantTurns.size > 6) visibleAssistantTurns.removeAt(0)
@@ -1551,6 +1604,7 @@ class MainActivity : Activity() {
                 }.onFailure { error ->
                     val message = error.message ?: "دریافت پاسخ از دستیار ناموفق بود."
                     assistantAnswerView.text = message
+                    if (::aiConversationView.isInitialized) aiConversationView.text = message
                     setStatus(message)
                     voiceController.speak(message)
                 }
