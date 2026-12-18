@@ -1921,6 +1921,18 @@ class MainActivity : Activity() {
                     MediaStore.Images.Media.RELATIVE_PATH,
                     Environment.DIRECTORY_PICTURES + "/EL_AGENT"
                 )
+            } else {
+                val legacyDirectory = java.io.File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "EL_AGENT"
+                )
+                check(legacyDirectory.isDirectory || legacyDirectory.mkdirs()) {
+                    "پوشهٔ ذخیره‌سازی عکس قابل ساخت نیست."
+                }
+                put(
+                    MediaStore.Images.Media.DATA,
+                    java.io.File(legacyDirectory, displayName).absolutePath
+                )
             }
         }
         val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
@@ -1935,15 +1947,9 @@ class MainActivity : Activity() {
             clipData = ClipData.newUri(contentResolver, "EL_AGENT photo output", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
-        if (cameraIntent.resolveActivity(packageManager) == null) {
-            contentResolver.delete(uri, null, null)
-            setStatus("برنامهٔ دوربین سازگار روی دستگاه پیدا نشد.")
-            voiceController.speak("برنامهٔ دوربین پیدا نشد.")
-            return
-        }
-
         pendingPhotoUri = uri
         try {
+            // Start the implicit intent directly; package visibility must not hide a valid camera app.
             startActivityForResult(cameraIntent, cameraCaptureRequest)
             setStatus("دوربین Android باز شد؛ پس از ثبت عکس، تصویر در پوشهٔ Pictures/EL_AGENT ذخیره می‌شود.")
         } catch (error: Exception) {
