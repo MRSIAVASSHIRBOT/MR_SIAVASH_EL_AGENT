@@ -1,9 +1,16 @@
 <resources>
-    <color name="emerald_950">#0A0E16</color>
-    <color name="emerald_900">#171F2D</color>
-    <color name="jade_400">#5FCAB0</color>
-    <color name="jade_500">#3EBA9A</color>
-    <color name="text_primary">#E8EEF8</color>
-    <color name="text_secondary">#A1AEC3</color>
-    <color name="launcher_background">#071725</color>
+    <color name="emerald_950">#0A1020</color>
+    <color name="emerald_900">#171D35</color>
+    <color name="jade_400">#7EBEFF</color>
+    <color name="jade_500">#59A6E6</color>
+    <color name="text_primary">#F1F4FC</color>
+    <color name="text_secondary">#AEBBD0</color>
+    <color name="launcher_background">#101A31</color>
+    <color name="accent_cyan">#43AEC1</color>
+    <color name="accent_violet">#9770DC</color>
+    <color name="accent_amber">#E18F58</color>
+    <color name="accent_blue">#4A91D2</color>
+    <color name="accent_green">#5FCA9A</color>
+    <color name="surface_dark">#192238</color>
+    <color name="surface_elevated">#242E49</color>
 </resources>
