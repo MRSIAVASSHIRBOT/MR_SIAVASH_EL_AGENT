@@ -27,7 +27,7 @@
         android:usesCleartextTraffic="false">
         <service
             android:name=".ELAgentAccessibilityService"
-            android:label="EL_AGENT · کنترل محدود گوشی"
+            android:label="SIA · خواندن صفحه با فرمان تو"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>
