@@ -1495,8 +1495,12 @@ class MainActivity : Activity() {
         runCatching {
             when (alias) {
                 "google_search" -> {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
-                    "صفحهٔ جست‌وجوی گوگل باز شد."
+                    startActivity(Intent(this, BrowserActivity::class.java).putExtra(BrowserActivity.EXTRA_URL, "https://www.google.com"))
+                    "مرورگر داخلی SIA با جست‌وجوی گوگل باز شد."
+                }
+                "browser" -> {
+                    startActivity(Intent(this, BrowserActivity::class.java))
+                    "مرورگر داخلی SIA باز شد."
                 }
                 "time" -> "ساعت فعلی: " + java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date())
                 "date" -> "تاریخ امروز: " + java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale("fa", "IR")).format(java.util.Date())
@@ -1838,29 +1842,9 @@ class MainActivity : Activity() {
     }
 
     private fun readCurrentPage() {
-        if (!isAccessibilityServiceEnabled()) {
-            showOwnerDisclosure(
-                "اجازهٔ خواندن صفحه برای SIA",
-                "با فعال‌کردن این سرویس، SIA فقط وقتی فرمان «صفحه را بخوان» را می‌دهی، متن قابل‌دسترسی صفحهٔ جاری را می‌خواند. خواندن روی همین گوشی انجام می‌شود؛ متن رمزها و فیلدهای قابل‌ویرایش نادیده گرفته می‌شوند و محتوای صفحه به اینترنت یا هوش مصنوعی ارسال نمی‌شود.",
-                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            )
-            setStatus("برای خواندن صفحه، سرویس دسترس‌پذیری SIA را در تنظیمات Android فعال کن.")
-            return
-        }
-
-        val pageText = AccessibilityRuntime.readActivePage().trim()
-        if (pageText.isBlank()) {
-            val message = "متن قابل‌خواندنی از این صفحه دریافت نشد؛ ممکن است برنامه یا وب‌سایت دسترسی متن را محدود کرده باشد."
-            setStatus(message)
-            voiceController.speak(message)
-            return
-        }
-
-        if (::transcriptView.isInitialized) {
-            transcriptView.text = pageText.take(4_000)
-        }
-        setStatus("متن صفحه روی گوشی خوانده شد؛ برای حفظ حریم خصوصی به سرویس آنلاین فرستاده نشد.")
-        voiceController.speak(pageText.take(1_100))
+        val message = "برای خواندن صفحه، مرورگر داخلی SIA را باز کن و فرمان «سیا صفحه رو بخون» را همان‌جا بده."
+        setStatus(message)
+        voiceController.speak(message)
     }
 
     private fun performAccessibilityAction(action: String): String {
