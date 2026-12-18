@@ -56,6 +56,8 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val plannerExecutor = Executors.newSingleThreadExecutor()
     private lateinit var store: SecureStore
+    private lateinit var assistantAnswerRouter: FreeAssistantAnswerRouter
+    private val visibleAssistantTurns = mutableListOf<String>()
     private lateinit var status: TextView
     private lateinit var transcriptView: TextView
     private lateinit var commandInput: EditText
@@ -100,6 +102,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SecureStore(this)
+        assistantAnswerRouter = FreeAssistantAnswerRouter(store)
         pendingPhotoUri = savedInstanceState?.getString(STATE_PENDING_PHOTO_URI)?.let(Uri::parse)
         ReminderManager.ensureNotificationChannel(this)
         executionSession = runCatching {
@@ -423,7 +426,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
         assistantAnswerView = TextView(this).apply {
-            text = "پاسخ پرسش‌ها پس از اتصال کلید API اینجا نمایش داده می‌شود."
+            text = "گفت‌وگو از اینجا شروع می‌شود. هر بار می‌توانی به پیام قبلی اشاره کنی."
             textSize = 15f
             setTextColor(Color.rgb(232, 238, 248))
             setTextIsSelectable(true)
@@ -435,6 +438,16 @@ class MainActivity : Activity() {
             }
         }
         root.addView(assistantAnswerView, fieldParams())
+        root.addView(Button(this).apply {
+            text = "گفت‌وگوی تازه"
+            isAllCaps = false
+            setOnClickListener {
+                assistantAnswerRouter.clearConversation()
+                visibleAssistantTurns.clear()
+                assistantAnswerView.text = "گفت‌وگوی تازه آماده است."
+                setStatus("گفت‌وگوی قبلی از حافظهٔ موقت پاک شد.")
+            }
+        }, buttonParams())
         root.addView(TextView(this).apply {
             text = "مثلاً بگو: «سیا، ساعت چنده؟»، «چراغ‌قوه رو روشن کن» یا «به علی زنگ بزن»."
             textSize = 12f
@@ -511,19 +524,19 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(232, 238, 248))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "کلید هر سرویس اختیاری است و فقط در محفظهٔ رمزگذاری‌شدهٔ Android ذخیره می‌شود. برنامه فقط بین مسیرهای رایگان جابه‌جا می‌شود و هیچ مسیر پولی یا ارتقای خودکاری ندارد. در صورت خطا، متن درخواست ممکن است برای سرویس بعدی هم ارسال شود؛ اطلاعات حساس وارد نکنید. رایگان‌بودن Gemini به Tier پروژه بستگی دارد؛ برنامه وضعیت Billing حساب را نمی‌تواند تشخیص دهد. برای تضمین هزینهٔ صفر، پروژهٔ Gemini باید Free Tier و بدون Billing فعال باشد."
+            text = "کلیدها روی همین گوشی و در فضای امن برنامه نگهداری می‌شوند. اگر سرویس اول پاسخ ندهد، سرویس رایگان بعدی امتحان می‌شود. برای کنترل هزینه، وضعیت طرح و Billing حساب خودت را در پنل همان سرویس بررسی کن."
             textSize = 12f
             setTextColor(Color.rgb(185, 198, 216))
         }, fieldParams())
         addFreeProviderKeyEditor(root, "gemini", "Google Gemini")
         addFreeProviderKeyEditor(root, "openrouter", "OpenRouter")
         root.addView(TextView(this).apply {
-            text = "مدل‌های پیش‌فرض: gemini-4-hydrogen · openrouter/free. کلید قدیمی OpenAI حذف نمی‌شود، اما برنامه‌ریز رایگان از آن استفاده نمی‌کند."
+            text = "می‌توانی هر سرویس را جداگانه وصل کنی؛ انتخاب مدل و پاسخ‌گویی در پس‌زمینه انجام می‌شود."
             textSize = 12f
             setTextColor(Color.rgb(185, 198, 216))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "فقط درخواست متنی واردشده به برنامه‌ریز ارسال می‌شود؛ فایل، تصویر، صدای میکروفون، اسکرین‌شات و حافظهٔ محلی ارسال نمی‌شوند. طرح خروجی پیش از نمایش، محلی اعتبارسنجی می‌شود."
+            text = "برای پاسخ آنلاین، فقط متن پرسش به سرویس انتخاب‌شده فرستاده می‌شود؛ صدای میکروفون، فایل‌ها و اطلاعات دستگاه ارسال نمی‌شوند. فرمان‌های دستگاه جداگانه و با قابلیت‌های محدود خود برنامه اجرا می‌شوند."
             textSize = 12f
             setTextColor(Color.rgb(185, 198, 216))
         }, fieldParams())
@@ -623,6 +636,8 @@ class MainActivity : Activity() {
         root.addView(status, fieldParams())
         voiceController = LocalVoiceController(this, ::setStatus, ::handleVoiceTranscript, ::finishVoiceUi, ::handleVoicePartialTranscript)
         speechEnabledToggle.isChecked = voiceController.isSpeechEnabled()
+        speechSpeed.progress = ((voiceController.speechSpeed() - 0.75f) * 100f).toInt().coerceIn(0, 50)
+        speechVolume.progress = (voiceController.speechVolume() * 100f).toInt().coerceIn(0, 100)
         if (HubClient(store).isPaired()) {
             setStatus("Paired with Hub. Periodic heartbeat is scheduled.")
             scheduleHeartbeat()
@@ -1440,18 +1455,19 @@ class MainActivity : Activity() {
             resetCommandButton()
             return
         }
-        assistantAnswerView.text = "در حال دریافت پاسخ از دستیار هوشمند…"
+        assistantAnswerView.text = "دارم بررسی می‌کنم…"
         commandButton.isEnabled = false
         commandButton.text = "در حال پرسش از دستیار…"
-        setStatus("پرسش متنی به سرویس API متصل ارسال می‌شود؛ صدای خام میکروفون ارسال نمی‌شود.")
+        setStatus("در حال پاسخ‌گویی…")
         plannerExecutor.execute {
-            val result = runCatching { FreeAssistantAnswerRouter(store).answer(question) }
+            val result = runCatching { assistantAnswerRouter.answer(question) }
             runOnUiThread {
                 resetCommandButton()
                 result.onSuccess { routed ->
-                    assistantAnswerView.text = routed.text + "\n\n" +
-                        "ارائه‌دهنده: " + routed.provider.label + " · مدل: " + routed.model
-                    val message = "پاسخ دستیار آماده شد."
+                    visibleAssistantTurns += "شما\n$question\n\nسیا\n${routed.text}"
+                    while (visibleAssistantTurns.size > 6) visibleAssistantTurns.removeAt(0)
+                    assistantAnswerView.text = visibleAssistantTurns.joinToString("\n\n──────────\n\n")
+                    val message = "پاسخ آماده است."
                     setStatus(message)
                     voiceController.speak(routed.text)
                 }.onFailure { error ->
