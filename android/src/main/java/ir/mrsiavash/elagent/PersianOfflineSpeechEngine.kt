@@ -37,6 +37,8 @@ internal class PersianOfflineSpeechEngine(
     private var tts: OfflineTts? = null
 
     fun isEnabled(): Boolean = enabled
+    fun currentSpeed(): Float = speed
+    fun currentVolume(): Float = volume
 
     fun setEnabled(value: Boolean) {
         enabled = value
@@ -58,6 +60,7 @@ internal class PersianOfflineSpeechEngine(
     fun speak(text: String) {
         val safeText = normalizeForSpeech(text)
         if (!enabled || closed || safeText.isBlank()) return
+        if (worker.queue.size >= MAX_QUEUED_UTTERANCES) worker.queue.poll()
         worker.execute {
             if (closed || !enabled) return@execute
             try {
@@ -177,6 +180,7 @@ internal class PersianOfflineSpeechEngine(
         closed = true
         stop()
         worker.shutdownNow()
+        runCatching { worker.awaitTermination(2, TimeUnit.SECONDS) }
         synchronized(this) {
             runCatching { tts?.release() }
             tts = null
@@ -198,5 +202,6 @@ internal class PersianOfflineSpeechEngine(
         private const val KEY_SPEED = "speed"
         private const val KEY_VOLUME = "volume"
         private const val MAX_SPEECH_CHARS = 1_200
+        private const val MAX_QUEUED_UTTERANCES = 3
     }
 }
