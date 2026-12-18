@@ -1,5 +1,7 @@
 package ir.mrsiavash.elagent
 
+// Adapted from mallahyari/tiny-ava (Apache-2.0); see THIRD_PARTY_NOTICES.md.
+
 import android.content.Context
 import org.json.JSONObject
 import java.io.BufferedReader
