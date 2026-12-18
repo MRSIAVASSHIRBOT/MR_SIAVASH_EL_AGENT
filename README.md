@@ -214,7 +214,7 @@ The native Android project is in `android/`. Preview 0.9.0 refreshes the home sc
 
 - The assistant keeps up to six recent question/answer turns in app memory for follow-up context. **گفت‌وگوی تازه** clears that context. It is not persisted across app restarts.
 - Persian replies use a shorter, natural conversational style. Device actions remain separate from AI answers: model output is never converted into an executable device command.
-- Online Q&A and planning require a user-configured provider key. Only typed text is sent to the selected provider; microphone audio, local files, screenshots, Hub credentials, and device telemetry are excluded from those prompts.
+- Online Q&A and planning require a user-configured provider key. Only typed text or a locally generated speech transcript is sent to the selected provider; raw microphone audio, local files, screenshots, Hub credentials, and device telemetry are excluded from those prompts.
 - The zero-cost-first provider chain is Google Gemini Free tier followed by OpenRouter's free-model route. Provider quotas and terms can change; review each provider's billing and data-use settings before use.
 - Each proposed plan step passes local policy and requires separate owner confirmation. The app does not accept arbitrary shell commands or unrestricted cross-app control.
 
