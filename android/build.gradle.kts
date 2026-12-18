@@ -71,6 +71,7 @@ val tinyAvaAssets = listOf(
 val tinyAvaAssetsRoot = layout.projectDirectory.dir("src/main/assets/models")
 val downloadTinyAvaModels by tasks.registering {
     outputs.files(tinyAvaAssets.map { tinyAvaAssetsRoot.file(it.first).asFile })
+    outputs.upToDateWhen { false }
     doLast {
         fun gitBlobSha1(file: File): String {
             val digest = MessageDigest.getInstance("SHA-1")
