@@ -56,7 +56,12 @@ class ELAgentAccessibilityService : AccessibilityService() {
             }
             for (index in 0 until node.childCount) {
                 if (visited >= MAX_READ_NODES || totalChars >= MAX_READ_CHARS) break
-                visit(runCatching { node.getChild(index) }.getOrNull(), depth + 1)
+                val child = runCatching { node.getChild(index) }.getOrNull()
+                try {
+                    visit(child, depth + 1)
+                } finally {
+                    runCatching { child?.recycle() }
+                }
             }
         }
 
