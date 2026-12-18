@@ -118,6 +118,15 @@ class VoiceIntentResolverTest {
         assertEquals(null, VoiceIntentResolver.resolve("عکس بگیر"))
     }
 
+    @Test fun resolvesMediaSessionCommandsOnlyWithWakeWord() {
+        assertEquals("media_play", VoiceIntentResolver.resolve("سیا، ادامه پخش"))
+        assertEquals("media_pause", VoiceIntentResolver.resolve("سیا، موسیقی رو متوقف کن"))
+        assertEquals("media_next", VoiceIntentResolver.resolve("سیا، آهنگ بعدی"))
+        assertEquals("media_previous", VoiceIntentResolver.resolve("سیا، آهنگ قبلی"))
+        assertEquals(null, VoiceIntentResolver.resolve("ادامه پخش"))
+        assertEquals(null, VoiceIntentResolver.resolve("آهنگ بعدی"))
+    }
+
     @Test fun resolvesUsefulLocalDeviceQueries() {
         assertEquals("time", VoiceIntentResolver.resolve("سیا ساعت چنده"))
         assertEquals("date", VoiceIntentResolver.resolve("امروز چندمه"))

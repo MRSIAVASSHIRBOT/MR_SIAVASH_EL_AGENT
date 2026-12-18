@@ -71,3 +71,9 @@ All sensitive previews are local-only. Any future capability that transmits cont
 - On Android 9 and earlier, legacy shared-storage permission is requested only when the owner invokes camera capture. Android 10+ uses scoped MediaStore insertion without broad storage access.
 - If the owner cancels, the camera app is unavailable, or no image bytes are returned, the temporary MediaStore row is deleted.
 - A successful camera result is verified for non-empty image content before EL_AGENT reports success.
+
+
+### Explicit media transport controls
+- With owner-enabled Notification Listener access, EL_AGENT discovers active Android media sessions and sends supported play, pause, next, and previous transport commands.
+- The implementation checks the media session's advertised transport actions before sending commands. If no compatible active session exists, it reports that no action was taken.
+- No track title, notification text, message body, or media content is read or forwarded for this feature.

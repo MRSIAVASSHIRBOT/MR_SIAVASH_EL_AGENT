@@ -81,7 +81,11 @@ object VoiceIntentResolver {
         "usage_insights" to Regex("^(?:آمار استفاده از برنامه ها را (?:نشون بده|نمایش بده)|گزارش استفاده از برنامه ها|show app usage|show usage stats)$"),
         "dnd_on" to Regex("^(?:مزاحم نشوید را روشن کن|حالت مزاحم نشوید را روشن کن|حالت مزاحم نشوید را فعال کن|do not disturb on|enable do not disturb)$"),
         "dnd_off" to Regex("^(?:مزاحم نشوید را خاموش کن|حالت مزاحم نشوید را غیرفعال کن|do not disturb off|disable do not disturb)$"),
-        "capture_photo" to Regex("^(?:عکس بگیر|یه عکس بگیر|یک عکس بگیر|عکس بنداز|take a photo|take photo|take a picture)$")
+        "capture_photo" to Regex("^(?:عکس بگیر|یه عکس بگیر|یه عکس بنداز|یک عکس بگیر|عکس بنداز|take a photo|take photo|take a picture)$"),
+        "media_play" to Regex("^(?:ادامه پخش|ادامه موسیقی|موسیقی را پخش کن|پخش موسیقی|play music|resume playback|resume)$"),
+        "media_pause" to Regex("^(?:موسیقی را متوقف کن|آهنگ را متوقف کن|پخش را متوقف کن|مکث کن|pause music|pause playback|pause)$"),
+        "media_next" to Regex("^(?:آهنگ بعدی|قطعه بعدی|برو آهنگ بعدی|next track|skip track)$"),
+        "media_previous" to Regex("^(?:آهنگ قبلی|قطعه قبلی|برو آهنگ قبلی|previous track|previous song)$")
     )
 
     /** Returns a contact name only for a command beginning with the explicit wake word. */

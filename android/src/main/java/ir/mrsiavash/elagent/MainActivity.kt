@@ -415,6 +415,7 @@ class MainActivity : Activity() {
         addPermissionCenterControls(root)
         addReminderControls(root)
         addCameraControls(root)
+        addMediaControls(root)
         root.addView(Button(this).apply {
             text = "مدیریت مدل‌های آفلاین · Whisper و LLM"
             isAllCaps = false
@@ -1385,6 +1386,10 @@ class MainActivity : Activity() {
                 "bluetooth_panel" -> openSettingsPanel("bluetooth")
                 "volume_panel" -> openSettingsPanel("volume")
                 "notification_digest" -> showRecentNotifications()
+                "media_play" -> controlMediaPlayback("play")
+                "media_pause" -> controlMediaPlayback("pause")
+                "media_next" -> controlMediaPlayback("next")
+                "media_previous" -> controlMediaPlayback("previous")
                 "usage_insights" -> showUsageInsights()
                 "dnd_on" -> setDoNotDisturb(true)
                 "dnd_off" -> setDoNotDisturb(false)
@@ -2203,6 +2208,91 @@ class MainActivity : Activity() {
      * Shows the last 24 hours of app foreground time locally.
      * Usage data is never added to command context or transmitted to Hub/providers.
      */
+    /**
+     * Uses the system MediaSession API and the owner's Notification Listener grant.
+     * It sends transport commands only; it does not read track titles or notification text.
+     */
+    private fun controlMediaPlayback(action: String): String {
+        if (!isNotificationListenerEnabled()) {
+            showOwnerDisclosure(
+                "دسترسی کنترل پخش رسانه",
+                "برای کنترل پخش برنامه‌های رسانه‌ای، Android باید دسترسی اعلان‌ها را به EL_AGENT بدهد تا بتواند جلسه‌های رسانهٔ فعال را پیدا کند. EL_AGENT عنوان آهنگ، متن اعلان یا محتوای پیام‌ها را برای این قابلیت نمی‌خواند.",
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            )
+            return "برای کنترل پخش، ابتدا دسترسی اعلان‌ها را در تنظیمات Android فعال کن و فرمان را دوباره بگو."
+        }
+
+        val component = ComponentName(this, ELAgentNotificationListenerService::class.java)
+        val sessionManager = getSystemService(android.content.Context.MEDIA_SESSION_SERVICE)
+            as android.media.session.MediaSessionManager
+        val controllers = sessionManager.getActiveSessions(component)
+        val supportedController = controllers.firstOrNull { controller ->
+            val state = controller.playbackState ?: return@firstOrNull false
+            val stateIsActive = state.state in setOf(
+                android.media.session.PlaybackState.STATE_PLAYING,
+                android.media.session.PlaybackState.STATE_PAUSED,
+                android.media.session.PlaybackState.STATE_BUFFERING,
+                android.media.session.PlaybackState.STATE_CONNECTING
+            )
+            val actions = state.actions
+            val requiredAction = when (action) {
+                "play" -> android.media.session.PlaybackState.ACTION_PLAY
+                "pause" -> android.media.session.PlaybackState.ACTION_PAUSE
+                "next" -> android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT
+                "previous" -> android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                else -> return@firstOrNull false
+            }
+            val genericPlayPause = action in setOf("play", "pause") &&
+                (actions and android.media.session.PlaybackState.ACTION_PLAY_PAUSE) != 0L
+            stateIsActive && ((actions and requiredAction) != 0L || genericPlayPause)
+        } ?: return "جلسهٔ رسانه‌ای فعالی که این فرمان را پشتیبانی کند پیدا نشد."
+
+        when (action) {
+            "play" -> supportedController.transportControls.play()
+            "pause" -> supportedController.transportControls.pause()
+            "next" -> supportedController.transportControls.skipToNext()
+            "previous" -> supportedController.transportControls.skipToPrevious()
+        }
+        val message = when (action) {
+            "play" -> "فرمان ادامهٔ پخش به برنامهٔ رسانه ارسال شد."
+            "pause" -> "فرمان مکث به برنامهٔ رسانه ارسال شد."
+            "next" -> "فرمان قطعهٔ بعدی به برنامهٔ رسانه ارسال شد."
+            else -> "فرمان قطعهٔ قبلی به برنامهٔ رسانه ارسال شد."
+        }
+        return message
+    }
+
+    private fun addMediaControls(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "کنترل پخش رسانه"
+            textSize = 17f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "این کنترل‌ها از جلسهٔ رسانه‌ای فعال Android استفاده می‌کنند و به مجوز Notification Listener نیاز دارند. اگر برنامهٔ پخش از فرمان پشتیبانی نکند، تغییری انجام نمی‌شود."
+            textSize = 12f
+            setTextColor(Color.rgb(172, 186, 202))
+        }, fieldParams())
+        val actions = listOf(
+            "▶ ادامهٔ پخش" to "play",
+            "⏸ مکث" to "pause",
+            "⏭ قطعهٔ بعدی" to "next",
+            "⏮ قطعهٔ قبلی" to "previous"
+        )
+        actions.forEach { (label, action) ->
+            root.addView(Button(this).apply {
+                text = label
+                setOnClickListener {
+                    runCatching { controlMediaPlayback(action) }
+                        .onSuccess { setStatus(it); voiceController.speak(it) }
+                        .onFailure {
+                            setStatus("فرمان رسانه اجرا نشد: " + (it.message ?: "خطای Android"))
+                        }
+                }
+            }, buttonParams())
+        }
+    }
+
     private fun showUsageInsights(): String {
         if (!hasUsageAccess()) {
             showOwnerDisclosure(
