@@ -245,3 +245,17 @@ See docs/ROADMAP.md and docs/SECURITY.md. CI tests Windows and Linux with Python
 ## Status
 
 Windows version 0.2.0 provides owner-initiated Hub pairing, rotating scoped device credentials, local-first text inference, and push-to-talk. The Windows install bundle is built and its CLI entry point is verified by the main-branch CI workflow. The Windows Hub task consumer is merged on main in PR #49. PR #55 merged the L15 runtime-supervision slice and owner-confirmed Windows workspace/process operations. Exact-head CI, security and Android build checks passed before merge; physical Windows/Android and live Hub Staging acceptance remain pending. Android companion preview 0.9.0 includes bundled offline Whisper Tiny speech recognition, Tiny-Ava Persian/English speech output, contextual assistant chat, refreshed multi-accent UI, and foreground-only owner-approved Hub `app.launch` tasks. Physical-device and live Hub acceptance remain pending. Hub Staging and physical-device acceptance remain pending.
+
+
+## SIA Android Preview 0.9.1
+
+The Android launcher name is **SIA**, with a custom multicolor adaptive icon.
+
+- Offline speech recognition is explicitly pinned to Persian (`fa`) to avoid short-utterance auto-language misclassification.
+- Offline Persian speech output remains bundled and enabled by default.
+- Say `سیا مرورگر را باز کن` to open the default browser, then `سیا گوگل را سرچ کن` to open Google.
+- Say `سیا صفحه را بخوان` to read text exposed by the active app's Android accessibility tree.
+- Page reading is owner-triggered, local-only, bounded to 6,000 characters, and excludes password and editable nodes. It is not uploaded to an AI provider or Hub. Some apps and pages may expose no readable accessibility text.
+- Accessibility access is optional and must be enabled by the device owner. Usage Access is a separate optional capability for local app-usage reports; denying it does not disable voice capture, Persian TTS, or page reading.
+- No always-on microphone or background page monitoring is added.
+
