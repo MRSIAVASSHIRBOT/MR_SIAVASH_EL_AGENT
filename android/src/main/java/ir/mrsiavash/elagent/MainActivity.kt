@@ -2087,7 +2087,7 @@ class MainActivity : Activity() {
             }
         }, buttonParams())
         root.addView(Button(this).apply {
-            text = "گزارش مصرف برنامه‌ها · ۲۴ ساعت اخیر"
+            text = "گزارش روزانهٔ مصرف برنامه‌ها"
             setOnClickListener {
                 val message = showUsageInsights()
                 setStatus(message)
@@ -2297,10 +2297,10 @@ class MainActivity : Activity() {
         if (!hasUsageAccess()) {
             showOwnerDisclosure(
                 "فعال‌سازی گزارش مصرف برنامه‌ها",
-                "برای گزارش مدت استفاده از برنامه‌ها در ۲۴ ساعت گذشته، Android باید دسترسی Usage Access را به EL_AGENT بدهد. داده فقط روی همین گوشی نمایش داده می‌شود و به Hub یا سرویس هوش مصنوعی ارسال نمی‌شود.",
+                "برای گزارش تجمیعی روزانهٔ مدت استفاده از برنامه‌ها، Android باید دسترسی Usage Access را به EL_AGENT بدهد. اعداد را خود Android به‌صورت بازه‌های روزانه ارائه می‌کند و الزاماً معادل یک بازهٔ دقیق و شناور ۲۴ ساعته نیستند. داده فقط روی همین گوشی نمایش داده می‌شود و به Hub یا سرویس هوش مصنوعی ارسال نمی‌شود.",
                 Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             )
-            return "برای گزارش مصرف برنامه‌ها، ابتدا دسترسی Usage Access را در تنظیمات Android فعال کن و فرمان را دوباره بگو."
+            return "برای گزارش روزانهٔ مصرف برنامه‌ها، ابتدا دسترسی Usage Access را در تنظیمات Android فعال کن و فرمان را دوباره بگو."
         }
 
         val now = System.currentTimeMillis()
@@ -2322,8 +2322,8 @@ class MainActivity : Activity() {
 
         if (totals.isEmpty()) {
             AlertDialog.Builder(this)
-                .setTitle("گزارش مصرف برنامه‌ها")
-                .setMessage("در ۲۴ ساعت گذشته دادهٔ قابل‌نمایشی دریافت نشد. ممکن است دسترسی تازه فعال شده باشد یا آمار هنوز توسط Android آماده نشده باشد.")
+                .setTitle("گزارش روزانهٔ مصرف برنامه‌ها")
+                .setMessage("Android هنوز دادهٔ تجمیعی روزانهٔ قابل‌نمایشی ارائه نکرده است. ممکن است دسترسی تازه فعال شده باشد یا آمار هنوز آماده نشده باشد.")
                 .setPositiveButton("بستن", null)
                 .show()
             return "دادهٔ مصرف برنامه‌ها در حال حاضر در دسترس نیست."
@@ -2341,11 +2341,11 @@ class MainActivity : Activity() {
             "• " + label + " — " + duration
         }
         AlertDialog.Builder(this)
-            .setTitle("مصرف برنامه‌ها · ۲۴ ساعت اخیر")
+            .setTitle("مصرف برنامه‌ها · گزارش روزانهٔ Android")
             .setMessage(rows.joinToString("\n"))
             .setPositiveButton("بستن", null)
             .show()
-        return "گزارش مصرف برنامه‌ها فقط روی همین گوشی نمایش داده شد."
+        return "گزارش تجمیعی روزانهٔ مصرف برنامه‌ها فقط روی همین گوشی نمایش داده شد."
     }
 
     /**

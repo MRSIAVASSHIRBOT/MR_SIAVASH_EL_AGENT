@@ -61,7 +61,7 @@ All sensitive previews are local-only. Any future capability that transmits cont
 
 
 ### Usage insights and Do Not Disturb
-- With owner-enabled Usage Access, EL_AGENT displays a local-only summary of app foreground time over the previous 24 hours (up to 12 apps). The report is not attached to AI requests and is not synced to Hub.
+- With owner-enabled Usage Access, EL_AGENT displays a local-only summary of up to 12 apps using Android's daily UsageStats aggregates. The query overlaps the recent 24-hour window, but Android's daily buckets are not guaranteed to equal an exact rolling 24-hour total. The report is not attached to AI requests and is not synced to Hub.
 - With owner-enabled Notification Policy Access, explicit voice or UI commands can set Android's interruption filter to NONE or ALL. Without this special access, EL_AGENT opens the official settings page and does not change DND.
 
 
