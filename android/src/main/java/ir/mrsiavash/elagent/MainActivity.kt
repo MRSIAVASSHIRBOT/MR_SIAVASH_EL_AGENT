@@ -195,7 +195,7 @@ class MainActivity : Activity() {
                 text = "MR SIAVASH  ·  EL AGENT"
                 textSize = 12f
                 letterSpacing = 0.08f
-                setTextColor(Color.rgb(112, 225, 195))
+                setTextColor(Color.rgb(67, 174, 193))
             })
             addView(TextView(this@MainActivity).apply {
                 text = "سلام! من سیا هستم"
@@ -312,7 +312,7 @@ class MainActivity : Activity() {
         }, buttonParams())
         root.addView(Button(this).apply {
             text = "Send heartbeat now"
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(74, 145, 210))
             setTextColor(Color.BLACK)
             setOnClickListener {
                 setBusy("Contacting Hub…")
@@ -361,7 +361,7 @@ class MainActivity : Activity() {
             textSize = 18f
             isAllCaps = false
             minHeight = 72
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(74, 145, 210))
             setTextColor(Color.BLACK)
             setOnClickListener { toggleVoice() }
         }
@@ -374,7 +374,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "یا اینجا بنویس"
             textSize = 14f
-            setTextColor(Color.rgb(95, 202, 176))
+            setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
         commandInput = EditText(this).apply {
             hint = "مثلاً: سیا، مرورگر رو باز کن"
@@ -397,7 +397,7 @@ class MainActivity : Activity() {
             text = "ارسال"
             textSize = 16f
             isAllCaps = false
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(74, 145, 210))
             setTextColor(Color.BLACK)
             setOnClickListener { submitTextCommand() }
         }
@@ -405,7 +405,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "متن فرمان تو"
             textSize = 13f
-            setTextColor(Color.rgb(95, 202, 176))
+            setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
         transcriptView = TextView(this).apply {
             text = "هنوز گفتاری ثبت نشده است."
@@ -423,7 +423,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "پاسخ سیا"
             textSize = 13f
-            setTextColor(Color.rgb(95, 202, 176))
+            setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
         assistantAnswerView = TextView(this).apply {
             text = "گفت‌وگو از اینجا شروع می‌شود. هر بار می‌توانی به پیام قبلی اشاره کنی."
@@ -457,7 +457,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "ابزارهای کاربردی"
             textSize = 21f
-            setTextColor(Color.rgb(95, 202, 176))
+            setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
         addPermissionCenterControls(root)
         addReminderControls(root)
@@ -511,7 +511,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "دستیار هوشمند"
             textSize = 21f
-            setTextColor(Color.rgb(95, 202, 176))
+            setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
         root.addView(TextView(this).apply {
             text = "درخواستت را بگو؛ سیا آن را به یک برنامهٔ قابل بررسی تبدیل می‌کند."
@@ -550,7 +550,7 @@ class MainActivity : Activity() {
         root.addView(plannerRequest, fieldParams())
         plannerButton = Button(this).apply {
             text = "ساخت برنامهٔ اجرایی (بدون اجرا)"
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(74, 145, 210))
             setTextColor(Color.BLACK)
             setOnClickListener { generatePlan() }
         }
@@ -577,7 +577,7 @@ class MainActivity : Activity() {
         root.addView(executionStatus, fieldParams())
         executionNextButton = Button(this).apply {
             text = "بررسی و اجرای مرحلهٔ بعد"
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(74, 145, 210))
             setTextColor(Color.BLACK)
             visibility = ViewGroup.GONE
             setOnClickListener { confirmNextPlanStep() }
@@ -595,7 +595,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "اتصال به Hub"
             textSize = 19f
-            setTextColor(Color.rgb(95, 202, 176))
+            setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
         root.addView(Button(this).apply {
             text = "قطع اتصال این دستگاه"
@@ -1910,7 +1910,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "دوربین و تصویر"
             textSize = 17f
-            setTextColor(Color.rgb(112, 225, 195))
+            setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
         root.addView(TextView(this).apply {
             text = "فرمان «سیا، عکس بگیر» برنامهٔ دوربین رسمی Android را باز می‌کند. EL_AGENT از Camera API مستقیم استفاده نمی‌کند؛ عکس پس از تأیید و ثبت در دوربین، در پوشهٔ Pictures/EL_AGENT ذخیره می‌شود."
@@ -1927,7 +1927,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "یادآوری‌های محلی"
             textSize = 17f
-            setTextColor(Color.rgb(112, 225, 195))
+            setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
         root.addView(TextView(this).apply {
             text = "مثال: «سیا، ۵ دقیقه دیگه یادم بنداز آب بخور». یادآوری‌ها روی همین دستگاه ذخیره می‌شوند و بعد از راه‌اندازی مجدد گوشی دوباره زمان‌بندی خواهند شد. زمان اعلان ممکن است با سیاست صرفه‌جویی باتری Android کمی جابه‌جا شود."
@@ -1948,7 +1948,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "مرکز دسترسی‌های مالک"
             textSize = 20f
-            setTextColor(Color.rgb(95, 202, 176))
+            setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
         root.addView(TextView(this).apply {
             text = "هیچ دسترسی حساسی خودکار فعال نمی‌شود. هر گزینه به‌صورت جداگانه توضیح داده می‌شود و فعال‌سازی نهایی در صفحهٔ رسمی Android با خود مالک است."
@@ -1974,7 +1974,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "مجوزهای زمان اجرا"
             textSize = 16f
-            setTextColor(Color.rgb(112, 225, 195))
+            setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
         addRuntimePermissionButton(root, "میکروفون", Manifest.permission.RECORD_AUDIO, 4102)
         addRuntimePermissionButton(root, "مخاطبین", Manifest.permission.READ_CONTACTS, readContactsRequest)
@@ -1986,7 +1986,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "دسترسی‌های ویژهٔ Android"
             textSize = 16f
-            setTextColor(Color.rgb(112, 225, 195))
+            setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
         root.addView(Button(this).apply {
             text = "فعال‌سازی کنترل محدود رابط گوشی · Accessibility"
@@ -2088,7 +2088,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "پنل‌های سریع سیستم"
             textSize = 16f
-            setTextColor(Color.rgb(112, 225, 195))
+            setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
         addPanelButton(root, "باز کردن پنل Wi-Fi", "wifi")
         addPanelButton(root, "باز کردن پنل اینترنت", "internet")
@@ -2198,7 +2198,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "کنترل پخش رسانه"
             textSize = 17f
-            setTextColor(Color.rgb(112, 225, 195))
+            setTextColor(Color.rgb(67, 174, 193))
         }, fieldParams())
         root.addView(TextView(this).apply {
             text = "این کنترل‌ها از جلسهٔ رسانه‌ای فعال Android استفاده می‌کنند و به مجوز Notification Listener نیاز دارند. اگر برنامهٔ پخش از فرمان پشتیبانی نکند، تغییری انجام نمی‌شود."
