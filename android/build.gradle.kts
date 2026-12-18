@@ -68,8 +68,8 @@ android {
         applicationId = "ir.mrsiavash.elagent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.7.0"
+        versionCode = 6
+        versionName = "0.8.0"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -93,6 +93,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Install the test build alongside an existing production/debug app.
+            // This preserves the user's current encrypted settings and API keys.
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

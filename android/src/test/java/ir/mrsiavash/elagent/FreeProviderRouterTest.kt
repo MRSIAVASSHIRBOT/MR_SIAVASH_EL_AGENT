@@ -117,9 +117,11 @@ class FreeProviderRouterTest {
         assertEquals("call_father", VoiceIntentResolver.resolve("سیا، با پدر تماس بگیر"))
     }
 
-    @Test fun resolvesPersianDadCallAndEnglishCall() {
-        assertEquals("call_father", VoiceIntentResolver.resolve("لطفا به بابا زنگ بزن"))
-        assertEquals("call_father", VoiceIntentResolver.resolve("call dad"))
+    @Test fun requiresExplicitWakePhraseForPersianAndEnglishCall() {
+        assertNull(VoiceIntentResolver.resolve("لطفا به بابا زنگ بزن"))
+        assertNull(VoiceIntentResolver.resolve("call dad"))
+        assertEquals("call_father", VoiceIntentResolver.resolve("سیا، لطفا به بابا زنگ بزن"))
+        assertEquals("call_father", VoiceIntentResolver.resolve("Sia, call dad"))
     }
 
     @Test fun doesNotTreatIncidentalMentionAsCallCommand() {

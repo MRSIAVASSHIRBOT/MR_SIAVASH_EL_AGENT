@@ -14,9 +14,46 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import kotlin.math.sqrt
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Ends an utterance after real speech has started and a short trailing-silence window is observed.
+ * It never treats initial room silence as a command.
+ */
+internal class VoiceActivityEndDetector(
+    private val rmsThreshold: Float = 0.012f,
+    private val minimumSpeechSamples: Int = 4_000,
+    private val trailingSilenceSamples: Int = 14_400
+) {
+    var speechStarted: Boolean = false
+        private set
+    var speechSamples: Int = 0
+        private set
+    private var silenceSamples: Int = 0
+
+    fun accept(samples: ShortArray, count: Int): Boolean {
+        require(count in 1..samples.size)
+        var energy = 0.0
+        for (index in 0 until count) {
+            val value = samples[index].toDouble() / 32768.0
+            energy += value * value
+        }
+        val rms = sqrt(energy / count).toFloat()
+        if (rms >= rmsThreshold) {
+            speechStarted = true
+            speechSamples += count
+            silenceSamples = 0
+        } else if (speechStarted) {
+            silenceSamples += count
+        }
+        return speechStarted &&
+            speechSamples >= minimumSpeechSamples &&
+            silenceSamples >= trailingSilenceSamples
+    }
+}
 
 /** Foreground, one-shot speech input. An imported Whisper model is preferred over OS recognition. */
 class LocalVoiceController(
@@ -185,13 +222,15 @@ class LocalVoiceController(
 
         val captured = ShortArray(maxSamples)
         val buffer = ShortArray(maxOf(1024, minimumBuffer / 2))
+        val endDetector = VoiceActivityEndDetector()
         var capturedCount = 0
+        var initialSilenceSamples = 0
         session.recorder = recorder
 
         try {
             if (session.cancelled.get() || session.stopRequested.get() || closed) return FloatArray(0)
             recorder.startRecording()
-            postStatus("میکروفون فعال است؛ فرمان را بگو (حداکثر ۸ ثانیه).")
+            postStatus("میکروفون فعال است؛ فرمان را بگو. پس از پایان صحبت، ضبط خودکار متوقف می‌شود.")
             while (
                 capturedCount < maxSamples &&
                 !session.stopRequested.get() &&
@@ -208,6 +247,11 @@ class LocalVoiceController(
                             endIndex = count
                         )
                         capturedCount += count
+                        val finishedAfterSilence = endDetector.accept(buffer, count)
+                        if (!endDetector.speechStarted) initialSilenceSamples += count
+                        if (finishedAfterSilence || initialSilenceSamples >= MAX_INITIAL_SILENCE_SAMPLES) {
+                            break
+                        }
                     }
                     count == 0 -> Unit
                     session.stopRequested.get() || session.cancelled.get() || closed -> break
@@ -224,7 +268,9 @@ class LocalVoiceController(
             recorder.release()
         }
 
-        if (session.cancelled.get() || closed || capturedCount < SAMPLE_RATE / 2) return FloatArray(0)
+        if (session.cancelled.get() || closed || capturedCount < SAMPLE_RATE / 2 ||
+            endDetector.speechSamples < MIN_SPEECH_SAMPLES
+        ) return FloatArray(0)
         return FloatArray(capturedCount) { index -> captured[index] / 32768.0f }
     }
 
@@ -289,24 +335,40 @@ class LocalVoiceController(
     }
 
     fun speak(message: String) {
+        val safeMessage = message.trim().take(1_800)
+        if (safeMessage.isBlank()) return
         if (ttsReady && !closed) {
-            tts?.speak(message.take(240), TextToSpeech.QUEUE_FLUSH, null, "el-agent-local-reply")
+            tts?.speak(safeMessage, TextToSpeech.QUEUE_FLUSH, null, "el-agent-local-reply")
         } else {
-            onStatus(message)
+            onStatus("پاسخ آماده است، اما صدای فارسی روی این دستگاه در دسترس نیست: " + safeMessage.take(220))
         }
     }
 
     override fun onInit(status: Int) {
         if (closed || status != TextToSpeech.SUCCESS) return
-        val offlinePersianVoice = tts?.voices?.firstOrNull {
-            it.locale.language == Locale("fa").language && !it.isNetworkConnectionRequired
+        val persianVoices = tts?.voices.orEmpty().filter {
+            it.locale.language == Locale("fa").language
         }
-        if (offlinePersianVoice != null) {
-            tts?.voice = offlinePersianVoice
+        val selectedVoice = persianVoices.firstOrNull { !it.isNetworkConnectionRequired }
+            ?: persianVoices.firstOrNull()
+        if (selectedVoice != null) {
+            tts?.voice = selectedVoice
+            tts?.setSpeechRate(0.94f)
             ttsReady = true
+            if (selectedVoice.isNetworkConnectionRequired) {
+                onStatus("صدای فارسی آماده است؛ این صدای سیستم برای تولید گفتار ممکن است به اینترنت نیاز داشته باشد.")
+            }
+            return
+        }
+
+        val languageStatus = runCatching { tts?.setLanguage(Locale("fa", "IR")) }
+            .getOrNull() ?: TextToSpeech.LANG_MISSING_DATA
+        ttsReady = languageStatus >= TextToSpeech.LANG_AVAILABLE
+        if (ttsReady) {
+            tts?.setSpeechRate(0.94f)
+            onStatus("موتور گفتار فارسی دستگاه آماده شد.")
         } else {
-            ttsReady = false
-            onStatus("صدای فارسی آفلاین نصب نیست؛ پاسخ فقط به‌صورت متنی نمایش داده می‌شود.")
+            onStatus("صدای فارسی در موتور گفتار دستگاه نصب نیست؛ پاسخ‌ها فعلاً متنی نمایش داده می‌شوند.")
         }
     }
 
@@ -362,5 +424,7 @@ class LocalVoiceController(
         private const val SAMPLE_RATE = 16_000
         private const val MAX_RECORD_SECONDS = 8
         private const val MIN_AVAILABLE_MEMORY_BYTES = 1_200L * 1024L * 1024L
+        private const val MIN_SPEECH_SAMPLES = 4_000
+        private const val MAX_INITIAL_SILENCE_SAMPLES = SAMPLE_RATE * 4
     }
 }

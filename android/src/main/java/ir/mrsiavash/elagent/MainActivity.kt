@@ -4,7 +4,12 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.content.ContentValues
+import android.content.ClipData
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.content.Intent
@@ -13,6 +18,18 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import android.provider.MediaStore
+import android.provider.Settings
+import android.app.AppOpsManager
+import android.app.NotificationManager
+import android.app.AlarmManager
+import android.content.ComponentName
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import android.os.Build
+import android.os.Environment
+import android.os.PowerManager
 import android.view.ViewGroup
 import android.widget.Button
 import android.text.InputType
@@ -30,11 +47,18 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
+    companion object {
+        private const val STATE_PENDING_PHOTO_URI = "pending_photo_uri"
+    }
+
     private val executor = Executors.newSingleThreadExecutor()
     private val plannerExecutor = Executors.newSingleThreadExecutor()
     private lateinit var store: SecureStore
     private lateinit var status: TextView
     private lateinit var transcriptView: TextView
+    private lateinit var commandInput: EditText
+    private lateinit var commandButton: Button
+    private lateinit var assistantAnswerView: TextView
     private lateinit var fatherContactStatus: TextView
     private lateinit var hubUrl: EditText
     private lateinit var pairingCode: EditText
@@ -45,7 +69,21 @@ class MainActivity : Activity() {
     private val recordAudioRequest = 4102
     private val fatherContactRequest = 4105
     private val callPhoneRequest = 4106
+    private val readContactsRequest = 4107
+    private val postNotificationsRequest = 4108
+    private val genericPermissionRequest = 4109
+    private val reminderPermissionRequest = 4110
+    private val cameraStoragePermissionRequest = 4111
+    private val cameraCaptureRequest = 4112
+    private var pendingPhotoUri: Uri? = null
+    private var pendingReminderDraft: ReminderDraft? = null
+    private var pendingGenericPermissionLabel: String? = null
+    private lateinit var accessStatusView: TextView
+    private var pendingContactLookupName: String? = null
+    private var pendingCallNumber: String? = null
+    private var pendingCallName: String? = null
     private var pendingCallAfterContactSelection = false
+    private var pendingDirectCallAfterContactSelection = false
     private var pendingCallAfterPermission = false
     private val openDocumentRequest = 4103
     private lateinit var documentPreview: TextView
@@ -64,6 +102,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SecureStore(this)
+        pendingPhotoUri = savedInstanceState?.getString(STATE_PENDING_PHOTO_URI)?.let(Uri::parse)
+        ReminderManager.ensureNotificationChannel(this)
         executionSession = runCatching {
             store.executionSnapshot()?.let { AgentPlanExecutionSession.restore(it) }
         }.onFailure {
@@ -139,33 +179,44 @@ class MainActivity : Activity() {
         setContentView(shell)
         selectPage(0)
         var root: LinearLayout = homeContent
-        homeContent.addView(TextView(this).apply {
-            text = "دستیار شخصی هوشمند"
-            textSize = 26f
-            setTextColor(Color.rgb(242, 246, 252))
-        }, fieldParams())
-        homeContent.addView(TextView(this).apply {
-            text = "MR SIAVASH EL AGENT  ·  کنترل‌پنل Android"
-            textSize = 13f
-            setTextColor(Color.rgb(95, 202, 176))
-        }, fieldParams())
-
-        root.addView(TextView(this).apply {
-            text = "MR SIAVASH EL AGENT"
-            textSize = 24f
-            setTextColor(Color.rgb(232, 238, 248))
-        })
-        root.addView(TextView(this).apply {
-            text = "Android companion · v0.6.0"
-            textSize = 14f
-            setTextColor(Color.rgb(161, 174, 195))
-        })
-        root.addView(TextView(this).apply {
-            text = "Device ID: ${store.deviceId()}"
-            textSize = 12f
-            setTextColor(Color.rgb(104, 196, 218))
-            setTextIsSelectable(true)
-        }, fieldParams())
+        val density = resources.displayMetrics.density
+        val heroCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * density).toInt(), (22 * density).toInt(), (20 * density).toInt(), (22 * density).toInt())
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(27, 74, 73), Color.rgb(18, 35, 51), Color.rgb(17, 26, 41))
+            ).apply {
+                cornerRadius = 24 * density
+                setStroke((1 * density).toInt(), Color.rgb(56, 111, 108))
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = "MR SIAVASH  ·  EL AGENT"
+                textSize = 12f
+                letterSpacing = 0.08f
+                setTextColor(Color.rgb(112, 225, 195))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "سلام، من سیا هستم"
+                textSize = 27f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Color.rgb(245, 249, 255))
+                setPadding(0, (10 * density).toInt(), 0, (6 * density).toInt())
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "دستور را با صدا بگو یا تایپ کن؛ متن فرمان و پاسخ هوشمند در همین صفحه نمایش داده می‌شود."
+                textSize = 14f
+                setLineSpacing(2 * density, 1f)
+                setTextColor(Color.rgb(204, 220, 230))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "نسخهٔ ۰٫۸٫۰"
+                textSize = 11f
+                setTextColor(Color.rgb(119, 191, 181))
+                setPadding(0, (12 * density).toInt(), 0, 0)
+            })
+        }
+        homeContent.addView(heroCard, fieldParams())
         root = settingsContent
         root.addView(TextView(this).apply {
             text = "اتصال دستگاه و مخاطب سریع"
@@ -262,7 +313,7 @@ class MainActivity : Activity() {
         root.addView(taskButton, buttonParams())
         root = homeContent
         voiceButton = Button(this).apply {
-            text = "🎙  صحبت با سیا"
+            text = "🎙  دریافت دستور صوتی"
             textSize = 18f
             isAllCaps = false
             minHeight = 72
@@ -272,7 +323,43 @@ class MainActivity : Activity() {
         }
         root.addView(voiceButton, buttonParams())
         root.addView(TextView(this).apply {
-            text = "متن گفتار تشخیص‌داده‌شده"
+            text = "روی دکمه بزن، فرمان را بگو و مکث کن؛ تشخیص گفتار پس از پایان صحبت خودکار تمام می‌شود."
+            textSize = 12f
+            setTextColor(Color.rgb(164, 184, 198))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "یا دستور را به‌صورت متنی وارد کن"
+            textSize = 14f
+            setTextColor(Color.rgb(95, 202, 176))
+        }, fieldParams())
+        commandInput = EditText(this).apply {
+            hint = "مثلاً: سیا، مرورگر رو باز کن"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(142, 158, 180))
+            minLines = 2
+            maxLines = 4
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setPadding((16 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt(),
+                (16 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(21, 31, 46))
+                cornerRadius = 16 * resources.displayMetrics.density
+                setStroke((1 * resources.displayMetrics.density).toInt(), Color.rgb(50, 67, 87))
+            }
+        }
+        root.addView(commandInput, fieldParams())
+        commandButton = Button(this).apply {
+            text = "اجرای دستور متنی"
+            textSize = 16f
+            isAllCaps = false
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
+            setTextColor(Color.BLACK)
+            setOnClickListener { submitTextCommand() }
+        }
+        root.addView(commandButton, buttonParams())
+        root.addView(TextView(this).apply {
+            text = "متن گفتار یا دستور متنی"
             textSize = 13f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
@@ -289,6 +376,24 @@ class MainActivity : Activity() {
             }
         }
         root.addView(transcriptView, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "پاسخ دستیار هوشمند"
+            textSize = 13f
+            setTextColor(Color.rgb(95, 202, 176))
+        }, fieldParams())
+        assistantAnswerView = TextView(this).apply {
+            text = "پاسخ پرسش‌ها پس از اتصال کلید API اینجا نمایش داده می‌شود."
+            textSize = 15f
+            setTextColor(Color.rgb(232, 238, 248))
+            setTextIsSelectable(true)
+            setPadding(16, 14, 16, 14)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(23, 32, 47))
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(40, 53, 73))
+            }
+        }
+        root.addView(assistantAnswerView, fieldParams())
         root.addView(Button(this).apply {
             text = "📞  تماس سریع با پدر"
             textSize = 15f
@@ -298,7 +403,7 @@ class MainActivity : Activity() {
             setOnClickListener { placeFatherCall() }
         }, buttonParams())
         root.addView(TextView(this).apply {
-            text = "برای فرمان صوتی، دکمه را بزن و پس از فعال‌شدن میکروفون صحبت کن. اگر مدل Whisper وارد شده باشد، همان استفاده می‌شود؛ در غیر این صورت تشخیص‌گر آفلاین Android امتحان می‌شود."
+            text = "فرمان‌های نمونه: «سیا، ساعت رو بگو»؛ «سیا، چراغ رو روشن کن»؛ «سیا، تلگرام رو باز کن»؛ «سیا، به [نام مخاطب] زنگ بزن». تشخیص گفتار در این نسخه با دکمه و در حالت فعال‌بودن برنامه انجام می‌شود."
             textSize = 12f
             setTextColor(Color.rgb(172, 186, 202))
         }, fieldParams())
@@ -308,6 +413,10 @@ class MainActivity : Activity() {
             textSize = 21f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
+        addPermissionCenterControls(root)
+        addReminderControls(root)
+        addCameraControls(root)
+        addMediaControls(root)
         root.addView(Button(this).apply {
             text = "مدیریت مدل‌های آفلاین · Whisper و LLM"
             isAllCaps = false
@@ -873,10 +982,41 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == cameraCaptureRequest) {
+            val photoUri = pendingPhotoUri
+            pendingPhotoUri = null
+            if (photoUri == null) {
+                setStatus("شناسهٔ فایل عکس بازیابی نشد؛ نتیجهٔ دوربین نادیده گرفته شد.")
+                return
+            }
+            if (resultCode != RESULT_OK) {
+                contentResolver.delete(photoUri, null, null)
+                setStatus("گرفتن عکس لغو شد؛ فایل موقت پاک شد.")
+                voiceController.speak("گرفتن عکس لغو شد.")
+                return
+            }
+            val hasValidImage = runCatching {
+                contentResolver.openInputStream(photoUri)?.use { stream ->
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeStream(stream, null, options)
+                    options.outWidth > 0 && options.outHeight > 0
+                } ?: false
+            }.getOrDefault(false)
+            if (!hasValidImage) {
+                contentResolver.delete(photoUri, null, null)
+                setStatus("برنامهٔ دوربین تصویر قابل‌خواندنی تحویل نداد؛ فایل ناقص پاک شد.")
+                voiceController.speak("ذخیرهٔ عکس ناموفق بود.")
+                return
+            }
+            setStatus("عکس در پوشهٔ Pictures/EL_AGENT ذخیره شد.")
+            voiceController.speak("عکس با موفقیت ذخیره شد.")
+            return
+        }
         if (requestCode == fatherContactRequest) {
             val selectedUri = if (resultCode == RESULT_OK) data?.data else null
             if (selectedUri == null) {
                 pendingCallAfterContactSelection = false
+                pendingDirectCallAfterContactSelection = false
                 setStatus("انتخاب مخاطب لغو شد؛ تماسی برقرار نشد.")
                 return
             }
@@ -895,15 +1035,20 @@ class MainActivity : Activity() {
             }.getOrNull()
             if (selected == null) {
                 pendingCallAfterContactSelection = false
+                pendingDirectCallAfterContactSelection = false
                 setStatus("شمارهٔ معتبر از مخاطب انتخاب‌شده دریافت نشد.")
                 return
             }
             store.saveFatherContact(selected.first, selected.second)
             if (::fatherContactStatus.isInitialized) fatherContactStatus.text = fatherContactSummary()
             val shouldCall = pendingCallAfterContactSelection
+            val directCall = pendingDirectCallAfterContactSelection
             pendingCallAfterContactSelection = false
+            pendingDirectCallAfterContactSelection = false
             setStatus("مخاطب پدر به‌صورت رمزگذاری‌شده ذخیره شد.")
-            if (shouldCall) placeFatherCall()
+            if (shouldCall) {
+                if (directCall) placeFatherCallFromExplicitCommand() else placeFatherCall()
+            }
             return
         }
         if (requestCode == executionDocumentRequest) {
@@ -1040,7 +1185,7 @@ class MainActivity : Activity() {
 
     private fun beginVoice() {
         voiceActive = voiceController.start()
-        voiceButton.text = if (voiceActive) "توقف فرمان صوتی" else "🎙  صحبت با سیا"
+        voiceButton.text = if (voiceActive) "توقف فرمان صوتی" else "🎙  دریافت دستور صوتی"
         if (!voiceActive) setStatus("تشخیص گفتار محلی در دسترس نیست؛ هیچ صدایی به Cloud ارسال نشد.")
     }
 
@@ -1049,17 +1194,69 @@ class MainActivity : Activity() {
         if (requestCode == callPhoneRequest) {
             val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
             val shouldCall = pendingCallAfterPermission
+            val number = pendingCallNumber ?: store.fatherContactPhone()
+            val name = pendingCallName ?: store.fatherContactName().ifBlank { "پدر" }
             pendingCallAfterPermission = false
-            if (granted && shouldCall) executeFatherCall()
+            pendingCallNumber = null
+            pendingCallName = null
+            if (granted && shouldCall) executePhoneCall(number, name)
             else if (!granted) {
                 setStatus("مجوز تماس تلفنی صادر نشد؛ هیچ تماسی برقرار نشد.")
                 voiceController.speak("مجوز تماس تلفنی صادر نشد.")
             }
             return
         }
+        if (requestCode == readContactsRequest) {
+            val target = pendingContactLookupName
+            pendingContactLookupName = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && !target.isNullOrBlank()) {
+                findAndCallContact(target)
+            } else {
+                setStatus("برای جست‌وجوی نام مخاطب، مجوز خواندن مخاطبین لازم است؛ هیچ شماره‌ای خوانده یا تماسی برقرار نشد.")
+                voiceController.speak("مجوز دسترسی به مخاطبین داده نشد.")
+            }
+            return
+        }
         if (requestCode == recordAudioRequest) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) beginVoice()
             else setStatus("مجوز میکروفون داده نشد؛ قابلیت صوتی غیرفعال ماند.")
+            return
+        }
+        if (requestCode == cameraStoragePermissionRequest) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                launchPhotoCapture()
+            } else {
+                setStatus("مجوز ذخیره‌سازی داده نشد؛ دوربین اجرا نشد و هیچ عکسی ساخته نشد.")
+                voiceController.speak("مجوز ذخیره‌سازی داده نشد.")
+            }
+            return
+        }
+        if (requestCode == reminderPermissionRequest) {
+            val draft = pendingReminderDraft
+            pendingReminderDraft = null
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            if (granted && draft != null) scheduleReminder(draft)
+            else {
+                setStatus("مجوز اعلان‌ها داده نشد؛ یادآوری ساخته نشد تا بی‌صدا از دست نرود.")
+                voiceController.speak("مجوز اعلان‌ها داده نشد. یادآوری ساخته نشد.")
+            }
+            refreshAccessStatus()
+            return
+        }
+        if (requestCode == genericPermissionRequest) {
+            val label = pendingGenericPermissionLabel ?: "درخواست‌شده"
+            pendingGenericPermissionLabel = null
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            setStatus(if (granted) "مجوز $label فعال شد." else "مجوز $label داده نشد؛ این قابلیت فعال نمی‌شود.")
+            refreshAccessStatus()
+            return
+        }
+        if (requestCode == postNotificationsRequest) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                setStatus("مجوز اعلان‌ها فعال شد.")
+            } else setStatus("مجوز اعلان‌ها داده نشد؛ قابلیت‌های وابسته به اعلان غیرفعال می‌مانند.")
+            refreshAccessStatus()
+            return
         }
     }
 
@@ -1067,7 +1264,7 @@ class MainActivity : Activity() {
         voiceActive = false
         if (::voiceButton.isInitialized) {
             voiceButton.isEnabled = true
-            voiceButton.text = "🎙  صحبت با سیا"
+            voiceButton.text = "🎙  دریافت دستور صوتی"
         }
     }
 
@@ -1077,30 +1274,101 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun handleVoiceTranscript(transcript: String) {
-        voiceActive = false
-        if (::voiceButton.isInitialized) {
-            voiceButton.isEnabled = true
-            voiceButton.text = "🎙  صحبت با سیا"
-        }
-        if (::transcriptView.isInitialized) transcriptView.text = transcript
-        val alias = VoiceIntentResolver.resolve(transcript)
-        if (alias == null) {
-            if (::plannerRequest.isInitialized) plannerRequest.setText(transcript)
-            val message = "متن گفتار ثبت شد، اما فرمان دستگاهی مشخصی پیدا نشد. متن در کادر برنامه‌ریز قرار گرفت تا آن را بررسی کنی؛ هیچ اقدام ناشناخته‌ای خودکار اجرا نشد."
-            setStatus(message)
-            voiceController.speak(message)
+    private fun submitTextCommand() {
+        val command = commandInput.text.toString().trim()
+        if (command.isBlank()) {
+            setStatus("ابتدا دستور یا پرسش خودت را بنویس.")
             return
         }
+        if (command.length > FreeAssistantAnswerRouter.MAX_QUESTION_CHARS) {
+            setStatus("متن دستور یا پرسش بیش از حد طولانی است.")
+            return
+        }
+        transcriptView.text = command
+        commandButton.isEnabled = false
+        commandButton.text = "در حال بررسی دستور…"
+        processUserCommand(command)
+    }
+
+    private fun handleVoiceTranscript(transcript: String) {
+        voiceActive = false
+        finishVoiceUi()
+        if (::transcriptView.isInitialized) transcriptView.text = transcript
+        processUserCommand(transcript)
+    }
+
+    /**
+     * Exact local intents can control only the app's implemented capabilities.
+     * Unknown natural language is treated as an AI question, never as executable code.
+     */
+    private fun processUserCommand(transcript: String) {
+        val reminder = ReminderCommandParser.parse(transcript)
+        if (reminder != null) {
+            requestReminderNotificationPermission(reminder)
+            resetCommandButton()
+            return
+        }
+
+        val question = VoiceIntentResolver.extractAssistantQuestion(transcript)
+        if (question != null) {
+            askAssistant(question)
+            return
+        }
+
+        val contactTarget = VoiceIntentResolver.extractContactCallTarget(transcript)
+        if (contactTarget != null) {
+            requestContactCall(contactTarget)
+            resetCommandButton()
+            return
+        }
+
+        val alias = VoiceIntentResolver.resolve(transcript)
+        if (alias == null) {
+            val appTarget = VoiceIntentResolver.extractAppLaunchTarget(transcript)
+            if (appTarget != null) {
+                launchInstalledAppByName(appTarget)
+                resetCommandButton()
+                return
+            }
+            if (hasConfiguredAssistantProvider()) {
+                askAssistant(transcript)
+            } else {
+                if (::plannerRequest.isInitialized) plannerRequest.setText(transcript)
+                val message = "این عبارت فرمان مستقیم دستگاه نیست. برای پاسخ هوشمند، کلید Gemini یا OpenRouter را در بخش هوش مصنوعی ذخیره کن؛ هیچ عملیات ناشناخته‌ای اجرا نشد."
+                setStatus(message)
+                voiceController.speak(message)
+                resetCommandButton()
+            }
+            return
+        }
+
+        if (alias == "capture_photo") {
+            requestPhotoCapture()
+            resetCommandButton()
+            return
+        }
+        if (alias == "show_reminders") {
+            showReminders()
+            resetCommandButton()
+            return
+        }
+        if (alias == "cancel_all_reminders") {
+            confirmCancelAllReminders()
+            resetCommandButton()
+            return
+        }
+
         if (alias == "call_father") {
-            runCatching { placeFatherCall() }
+            runCatching { placeFatherCallFromExplicitCommand() }
                 .onFailure {
                     val message = "برقراری تماس ناموفق بود: " + (it.message ?: "خطای نامشخص")
                     setStatus(message)
                     voiceController.speak(message)
                 }
+            resetCommandButton()
             return
         }
+
         runCatching {
             when (alias) {
                 "time" -> "ساعت فعلی: " + java.text.SimpleDateFormat("HH:mm", java.util.Locale("fa", "IR")).format(java.util.Date())
@@ -1111,10 +1379,36 @@ class MainActivity : Activity() {
                         .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
                     if (level in 0..100) "شارژ باتری: " + level + " درصد" else "وضعیت شارژ باتری در دسترس نیست."
                 }
+                "flashlight_on" -> setFlashlight(true)
+                "flashlight_off" -> setFlashlight(false)
+                "volume_up" -> adjustMediaVolume(android.media.AudioManager.ADJUST_RAISE)
+                "volume_down" -> adjustMediaVolume(android.media.AudioManager.ADJUST_LOWER)
+                "volume_mute" -> adjustMediaVolume(android.media.AudioManager.ADJUST_MUTE)
+                "brightness_up" -> adjustScreenBrightness(+25)
+                "brightness_down" -> adjustScreenBrightness(-25)
+                "wifi_panel" -> openSettingsPanel("wifi")
+                "internet_panel" -> openSettingsPanel("internet")
+                "bluetooth_panel" -> openSettingsPanel("bluetooth")
+                "volume_panel" -> openSettingsPanel("volume")
+                "notification_digest" -> showRecentNotifications()
+                "media_play" -> controlMediaPlayback("play")
+                "media_pause" -> controlMediaPlayback("pause")
+                "media_next" -> controlMediaPlayback("next")
+                "media_previous" -> controlMediaPlayback("previous")
+                "usage_insights" -> showUsageInsights()
+                "dnd_on" -> setDoNotDisturb(true)
+                "dnd_off" -> setDoNotDisturb(false)
+                "access_back" -> performAccessibilityAction("back")
+                "access_home" -> performAccessibilityAction("home")
+                "access_recents" -> performAccessibilityAction("recents")
+                "access_notifications" -> performAccessibilityAction("notifications")
+                "access_quick_settings" -> performAccessibilityAction("quick_settings")
+                "access_scroll_down" -> performAccessibilityAction("scroll_down")
+                "access_scroll_up" -> performAccessibilityAction("scroll_up")
                 else -> {
                     launchAllowlisted(alias)
-                    if (alias == "chatgpt") "درخواست بازکردن ChatGPT به Android ارسال شد."
-                    else "درخواست بازکردن مرورگر به Android ارسال شد."
+                    if (alias == "chatgpt") "انجام شد؛ ChatGPT باز شد."
+                    else "انجام شد؛ مرورگر باز شد."
                 }
             }
         }.onSuccess { message ->
@@ -1125,14 +1419,65 @@ class MainActivity : Activity() {
             setStatus(message)
             voiceController.speak(message)
         }
+        resetCommandButton()
     }
 
-    private fun chooseFatherContact(forImmediateCall: Boolean = false) {
+    private fun hasConfiguredAssistantProvider(): Boolean =
+        runCatching {
+            store.providerApiKey("gemini").isNotBlank() ||
+                store.providerApiKey("openrouter").isNotBlank()
+        }.getOrDefault(false)
+
+    private fun resetCommandButton() {
+        if (::commandButton.isInitialized) {
+            commandButton.isEnabled = true
+            commandButton.text = "اجرای دستور متنی"
+        }
+    }
+
+    private fun askAssistant(question: String) {
+        if (question.isBlank() || question.length > FreeAssistantAnswerRouter.MAX_QUESTION_CHARS) {
+            val message = "پرسش خالی است یا بیش از حد طولانی است."
+            setStatus(message)
+            voiceController.speak(message)
+            resetCommandButton()
+            return
+        }
+        assistantAnswerView.text = "در حال دریافت پاسخ از دستیار هوشمند…"
+        commandButton.isEnabled = false
+        commandButton.text = "در حال پرسش از دستیار…"
+        setStatus("پرسش متنی به سرویس API متصل ارسال می‌شود؛ صدای خام میکروفون ارسال نمی‌شود.")
+        plannerExecutor.execute {
+            val result = runCatching { FreeAssistantAnswerRouter(store).answer(question) }
+            runOnUiThread {
+                resetCommandButton()
+                result.onSuccess { routed ->
+                    assistantAnswerView.text = routed.text + "\n\n" +
+                        "ارائه‌دهنده: " + routed.provider.label + " · مدل: " + routed.model
+                    val message = "پاسخ دستیار آماده شد."
+                    setStatus(message)
+                    voiceController.speak(routed.text)
+                }.onFailure { error ->
+                    val message = error.message ?: "دریافت پاسخ از دستیار ناموفق بود."
+                    assistantAnswerView.text = message
+                    setStatus(message)
+                    voiceController.speak(message)
+                }
+            }
+        }
+    }
+
+    private fun chooseFatherContact(
+        forImmediateCall: Boolean = false,
+        directCall: Boolean = false
+    ) {
         pendingCallAfterContactSelection = forImmediateCall
+        pendingDirectCallAfterContactSelection = directCall
         val picker = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
         runCatching { startActivityForResult(picker, fatherContactRequest) }
             .onFailure {
                 pendingCallAfterContactSelection = false
+                pendingDirectCallAfterContactSelection = false
                 setStatus("انتخاب‌گر مخاطبین در این دستگاه در دسترس نیست.")
             }
     }
@@ -1146,7 +1491,41 @@ class MainActivity : Activity() {
         }
     }
 
-    /** A voice command opens a confirmation dialog; it never places a call by itself. */
+    /**
+     * A typed command submitted with the Execute button, or an exact final transcript
+     * from the foreground one-shot microphone session, is the user's explicit call intent.
+     * Android still controls the first-time CALL_PHONE runtime permission.
+     */
+    private fun placeFatherCallFromExplicitCommand() {
+        val number = store.fatherContactPhone()
+        if (number.isBlank()) {
+            val message = "مخاطب پدر هنوز انتخاب نشده است؛ ابتدا او را از مخاطبین انتخاب کن."
+            setStatus(message)
+            voiceController.speak(message)
+            chooseFatherContact(forImmediateCall = true, directCall = true)
+            return
+        }
+
+        val actionId = java.util.UUID.randomUUID().toString()
+        val decision = CapabilityCatalog.evaluate(
+            CapabilityId.CALL_INITIATE,
+            ActionEffect.EXTERNAL_COMMUNICATION,
+            ActionContext(
+                actionId = actionId,
+                appInForeground = activityInForeground,
+                confirmedActionIds = setOf(actionId)
+            )
+        )
+        if (!decision.allowed) {
+            val message = "سیاست امنیتی تماس را نپذیرفت: " + decision.reason
+            setStatus(message)
+            voiceController.speak(message)
+            return
+        }
+        requestCallPermissionAndPlace(number)
+    }
+
+    /** The manual quick-call button keeps a separate recipient confirmation dialog. */
     private fun placeFatherCall() {
         val number = store.fatherContactPhone()
         if (number.isBlank()) {
@@ -1164,17 +1543,44 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun requestCallPermissionAndPlace(number: String) {
+    private fun requestCallPermissionAndPlace(
+        number: String,
+        contactName: String = store.fatherContactName().ifBlank { "پدر" }
+    ) {
+        if (number.isBlank()) {
+            setStatus("شمارهٔ مخاطب در دسترس نیست؛ تماسی برقرار نشد.")
+            return
+        }
+        val actionId = java.util.UUID.randomUUID().toString()
+        val decision = CapabilityCatalog.evaluate(
+            CapabilityId.CALL_INITIATE,
+            ActionEffect.EXTERNAL_COMMUNICATION,
+            ActionContext(
+                actionId = actionId,
+                appInForeground = activityInForeground,
+                confirmedActionIds = setOf(actionId)
+            )
+        )
+        if (!decision.allowed) {
+            setStatus("سیاست امنیتی تماس را نپذیرفت: " + decision.reason)
+            return
+        }
+        pendingCallNumber = number
+        pendingCallName = contactName
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             pendingCallAfterPermission = true
             requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), callPhoneRequest)
-            setStatus("پس از تأیید مجوز Android، تماس برقرار می‌شود.")
+            setStatus("Android برای تماس مستقیم به مجوز تماس نیاز دارد؛ پس از تأیید، تماس با $contactName آغاز می‌شود.")
             return
         }
-        executeFatherCall(number)
+        executePhoneCall(number, contactName)
     }
 
     private fun executeFatherCall(number: String = store.fatherContactPhone()) {
+        executePhoneCall(number, store.fatherContactName().ifBlank { "پدر" })
+    }
+
+    private fun executePhoneCall(number: String, contactName: String) {
         if (number.isBlank()) {
             setStatus("شمارهٔ مخاطب در دسترس نیست؛ تماسی برقرار نشد.")
             return
@@ -1182,10 +1588,935 @@ class MainActivity : Activity() {
         runCatching {
             startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
         }.onSuccess {
-            setStatus("در حال تماس با ${store.fatherContactName().ifBlank { "پدر" }}…")
-            voiceController.speak("در حال تماس با پدر.")
+            setStatus("در حال تماس با $contactName…")
+            voiceController.speak("در حال تماس با $contactName.")
         }.onFailure {
             setStatus("برنامهٔ تماس تلفنی در دسترس نیست: ${it.message ?: "خطای نامشخص"}")
+            voiceController.speak("برقراری تماس ممکن نشد.")
+        }
+    }
+
+    private data class ContactCandidate(val name: String, val number: String)
+    private data class LaunchableApp(val label: String, val packageName: String, val activityName: String)
+
+    private fun requestContactCall(target: String) {
+        if (target.isBlank()) return
+        // Preserve the existing encrypted quick-contact shortcut where it is already configured.
+        val normalizedTarget = normalizeDeviceText(target)
+        val fatherAliases = setOf("پدر", "پدرم", "بابا", "بابام")
+        if (normalizedTarget in fatherAliases && store.fatherContactPhone().isNotBlank()) {
+            requestCallPermissionAndPlace(
+                store.fatherContactPhone(),
+                store.fatherContactName().ifBlank { "پدر" }
+            )
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingContactLookupName = target
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), readContactsRequest)
+            setStatus("برای پیدا کردن «$target» در دفترچه تلفن، مجوز مخاطبین Android را تأیید کن. جست‌وجو فقط روی همین گوشی انجام می‌شود.")
+            return
+        }
+        findAndCallContact(target)
+    }
+
+    private fun findAndCallContact(target: String) {
+        val query = normalizeDeviceText(target)
+        if (query.isBlank()) {
+            setStatus("نام مخاطب قابل تشخیص نیست؛ تماسی برقرار نشد.")
+            return
+        }
+        val candidates = mutableListOf<ContactCandidate>()
+        runCatching {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null,
+                null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex).orEmpty().trim()
+                    val number = cursor.getString(numberIndex).orEmpty().filter { it.isDigit() || it == '+' }
+                    if (name.isNotBlank() && number.length in 3..20) {
+                        candidates += ContactCandidate(name, number)
+                    }
+                }
+            }
+        }.onFailure {
+            setStatus("خواندن مخاطبین ناموفق بود: ${it.message ?: "خطای دسترسی"}")
+            return
+        }
+        val terms = when (query) {
+            "پدر", "پدرم", "بابا", "بابام" -> listOf("پدر", "پدرم", "بابا", "بابام")
+            "مادر", "مادرم", "مامان", "مامانم" -> listOf("مادر", "مادرم", "مامان", "مامانم")
+            else -> listOf(query)
+        }
+        val ranked = candidates.distinctBy { normalizeDeviceText(it.name) + "|" + it.number }
+            .mapNotNull { candidate ->
+                val name = normalizeDeviceText(candidate.name)
+                val score = terms.maxOfOrNull { term ->
+                    when {
+                        name == term -> 100
+                        name.startsWith("$term ") -> 80
+                        name.contains(term) -> 60
+                        term.contains(name) && name.length >= 3 -> 40
+                        else -> 0
+                    }
+                } ?: 0
+                if (score > 0) score to candidate else null
+            }.sortedByDescending { it.first }
+
+        if (ranked.isEmpty()) {
+            val message = "مخاطبی با نام «$target» و شمارهٔ تلفن پیدا نشد؛ هیچ تماسی برقرار نشد."
+            setStatus(message)
+            voiceController.speak(message)
+            return
+        }
+        val bestScore = ranked.first().first
+        val matches = ranked.filter { it.first == bestScore }.map { it.second }
+            .distinctBy { it.name + "|" + it.number }
+        if (matches.size == 1) {
+            requestCallPermissionAndPlace(matches.first().number, matches.first().name)
+            return
+        }
+        val labels = matches.map { "${it.name}  ·  ${it.number}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("چند نتیجه برای «$target» پیدا شد")
+            .setItems(labels) { _, which ->
+                if (which in matches.indices) {
+                    val chosen = matches[which]
+                    requestCallPermissionAndPlace(chosen.number, chosen.name)
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+        setStatus("چند مخاطب یا شمارهٔ مشابه پیدا شد؛ پیش از تماس، خودت یکی را انتخاب کن.")
+    }
+
+    private fun normalizeDeviceText(value: String): String =
+        value.lowercase(java.util.Locale.ROOT)
+            .replace("ي", "ی")
+            .replace("ى", "ی")
+            .replace("ك", "ک")
+            .replace("‌", " ")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    private fun setFlashlight(enabled: Boolean): String {
+        val manager = getSystemService(CAMERA_SERVICE) as CameraManager
+        val cameraId = manager.cameraIdList.firstOrNull { id ->
+            manager.getCameraCharacteristics(id)
+                .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        } ?: throw IllegalStateException("چراغ‌قوهٔ قابل‌کنترل روی این دستگاه پیدا نشد.")
+        manager.setTorchMode(cameraId, enabled)
+        return if (enabled) "چراغ‌قوه روشن شد." else "چراغ‌قوه خاموش شد."
+    }
+
+    private fun adjustMediaVolume(direction: Int): String {
+        val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+        audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction, android.media.AudioManager.FLAG_SHOW_UI)
+        return when (direction) {
+            android.media.AudioManager.ADJUST_RAISE -> "صدای رسانه بیشتر شد."
+            android.media.AudioManager.ADJUST_LOWER -> "صدای رسانه کمتر شد."
+            else -> "صدای رسانه قطع شد."
+        }
+    }
+
+    private fun adjustScreenBrightness(delta: Int): String {
+        if (!Settings.System.canWrite(this)) {
+            val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+            showOwnerDisclosure(
+                "اجازهٔ تغییر روشنایی",
+                "این دسترسی به EL_AGENT اجازه می‌دهد فقط تنظیماتی را که Android از طریق WRITE_SETTINGS قابل‌نوشتن می‌داند، مانند روشنایی صفحه، تغییر دهد. برای ادامه، خودت در صفحهٔ رسمی Android اجازه بده.",
+                intent
+            )
+            return "برای تغییر روشنایی، تأیید مالک در تنظیمات Android لازم است."
+        }
+        val current = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        val next = (current + delta).coerceIn(10, 255)
+        Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, next)
+        Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        return "روشنایی صفحه تغییر کرد."
+    }
+
+    private fun openSettingsPanel(panel: String): String {
+        val intent = when (panel) {
+            "wifi" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_WIFI)
+                else Intent(Settings.ACTION_WIFI_SETTINGS)
+            "internet" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                else Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "volume" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_VOLUME)
+                else Intent(Settings.ACTION_SOUND_SETTINGS)
+            else -> throw IllegalArgumentException("پنل تنظیمات ناشناخته است.")
+        }
+        startActivity(intent)
+        return when (panel) {
+            "wifi" -> "پنل Wi-Fi باز شد؛ تغییر اتصال را خودت در Android انتخاب کن."
+            "internet" -> "پنل اتصال اینترنت باز شد."
+            "bluetooth" -> "تنظیمات بلوتوث باز شد؛ انتخاب دستگاه با خودت است."
+            else -> "پنل صدا باز شد."
+        }
+    }
+
+    private fun performAccessibilityAction(action: String): String {
+        if (!isAccessibilityServiceEnabled()) {
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            showOwnerDisclosure(
+                "فعال‌سازی کنترل محدود رابط گوشی",
+                "این سرویس فقط فرمان‌های صریحی مانند بازگشت، خانه، برنامه‌های اخیر، بازکردن اعلان‌ها و پیمایش صفحه را اجرا می‌کند. در نسخهٔ فعلی متن صفحه را نمی‌خواند، روی دکمه‌های ناشناخته کلیک نمی‌کند و هیچ کاری را خودش برنامه‌ریزی نمی‌کند. فعال‌سازی کاملاً با انتخاب خودت انجام می‌شود.",
+                intent
+            )
+            return "برای کنترل محدود رابط گوشی، ابتدا سرویس Accessibility را در Android فعال کن."
+        }
+        val performed = AccessibilityRuntime.perform(action)
+        if (!performed) throw IllegalStateException("سرویس Accessibility متصل نیست یا Android این عملیات را نپذیرفت.")
+        return when (action) {
+            "back" -> "بازگشت انجام شد."
+            "home" -> "به صفحهٔ خانه رفتیم."
+            "recents" -> "برنامه‌های اخیر باز شدند."
+            "notifications" -> "پنل اعلان‌ها باز شد."
+            "quick_settings" -> "تنظیمات سریع باز شد."
+            "scroll_down" -> "صفحه به پایین پیمایش شد."
+            else -> "صفحه به بالا پیمایش شد."
+        }
+    }
+
+    private fun showOwnerDisclosure(title: String, message: String, intent: Intent) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setNegativeButton("فعلاً نه", null)
+            .setPositiveButton("رفتن به تنظیمات Android") { _, _ ->
+                runCatching { startActivity(intent) }
+                    .onFailure { setStatus("صفحهٔ تنظیمات در این دستگاه در دسترس نیست: ${it.message ?: "خطای Android"}") }
+            }
+            .show()
+    }
+
+    private fun requestReminderNotificationPermission(draft: ReminderDraft) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingReminderDraft = draft
+            AlertDialog.Builder(this)
+                .setTitle("مجوز اعلان برای یادآوری")
+                .setMessage(
+                    "برای اینکه یادآوری در زمان مقرر به تو نمایش داده شود، EL_AGENT به مجوز اعلان نیاز دارد. " +
+                        "متن یادآوری فقط روی همین گوشی ذخیره می‌شود. بدون این مجوز، یادآوری ساخته نمی‌شود."
+                )
+                .setNegativeButton("انصراف") { _, _ ->
+                    pendingReminderDraft = null
+                    setStatus("ساخت یادآوری لغو شد.")
+                }
+                .setPositiveButton("درخواست مجوز از Android") { _, _ ->
+                    requestPermissions(
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                        reminderPermissionRequest
+                    )
+                }
+                .show()
+            return
+        }
+        scheduleReminder(draft)
+    }
+
+    private fun scheduleReminder(draft: ReminderDraft) {
+        runCatching { ReminderManager(this).schedule(draft) }
+            .onSuccess { entry ->
+                val whenText = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale("fa", "IR"))
+                    .format(Date(entry.triggerAtMillis))
+                val message = "یادآوری ثبت شد: «${entry.message}»؛ حدوداً در $whenText به تو اعلان می‌دهم."
+                setStatus(message)
+                voiceController.speak("یادآوری ثبت شد.")
+            }
+            .onFailure { error ->
+                val message = "ثبت یادآوری ناموفق بود: ${error.message ?: "خطای نامشخص"}"
+                setStatus(message)
+                voiceController.speak(message)
+            }
+    }
+
+    private fun showReminders() {
+        val entries = ReminderManager(this).listUpcoming()
+        if (entries.isEmpty()) {
+            val message = "یادآوری فعالی ثبت نشده است."
+            setStatus(message)
+            voiceController.speak(message)
+            return
+        }
+        val formatter = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale("fa", "IR"))
+        val text = entries.joinToString("\\n\\n") { entry ->
+            val time = formatter.format(Date(entry.triggerAtMillis))
+            "• ${entry.message}\\n$time"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("یادآوری‌های فعال")
+            .setMessage(text)
+            .setPositiveButton("بستن", null)
+            .setNeutralButton("لغو همه") { _, _ -> confirmCancelAllReminders() }
+            .show()
+        setStatus("${entries.size} یادآوری فعال ثبت شده است.")
+    }
+
+    private fun confirmCancelAllReminders() {
+        val count = ReminderManager(this).listUpcoming().size
+        if (count == 0) {
+            setStatus("یادآوری فعالی برای لغو وجود ندارد.")
+            voiceController.speak("یادآوری فعالی وجود ندارد.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("لغو همهٔ یادآوری‌ها؟")
+            .setMessage("تعداد $count یادآوری فعال لغو می‌شود. این کار فقط پس از تأیید تو انجام می‌شود.")
+            .setNegativeButton("بازگشت", null)
+            .setPositiveButton("لغو یادآوری‌ها") { _, _ ->
+                runCatching { ReminderManager(this).cancelAll() }
+                    .onSuccess { removed ->
+                        val message = "$removed یادآوری لغو شد."
+                        setStatus(message)
+                        voiceController.speak(message)
+                    }
+                    .onFailure { error ->
+                        val message = "لغو یادآوری‌ها ناموفق بود: " + (error.message ?: "خطای نامشخص")
+                        setStatus(message)
+                        voiceController.speak(message)
+                    }
+            }
+            .show()
+    }
+
+    private fun requestPhotoCapture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            AlertDialog.Builder(this)
+                .setTitle("اجازهٔ ذخیرهٔ عکس")
+                .setMessage(
+                    "در نسخهٔ قدیمی Android، ذخیرهٔ عکس در پوشهٔ تصاویر به مجوز ذخیره‌سازی نیاز دارد. " +
+                        "EL_AGENT خودش به دوربین دسترسی مستقیم نمی‌گیرد و فقط برنامهٔ دوربین Android را باز می‌کند."
+                )
+                .setNegativeButton("انصراف", null)
+                .setPositiveButton("ادامه و درخواست مجوز") { _, _ ->
+                    requestPermissions(
+                        arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                        cameraStoragePermissionRequest
+                    )
+                }
+                .show()
+            return
+        }
+        launchPhotoCapture()
+    }
+
+    private fun launchPhotoCapture() {
+        if (pendingPhotoUri != null) {
+            setStatus("یک درخواست دوربین هنوز باز است؛ ابتدا همان را کامل یا لغو کن.")
+            return
+        }
+        val displayName = "EL_AGENT_" +
+            SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".jpg"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/EL_AGENT"
+                )
+            } else {
+                val legacyDirectory = java.io.File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "EL_AGENT"
+                )
+                check(legacyDirectory.isDirectory || legacyDirectory.mkdirs()) {
+                    "پوشهٔ ذخیره‌سازی عکس قابل ساخت نیست."
+                }
+                put(
+                    MediaStore.Images.Media.DATA,
+                    java.io.File(legacyDirectory, displayName).absolutePath
+                )
+            }
+        }
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        if (uri == null) {
+            setStatus("فضای ذخیره‌سازی عکس در دسترس نیست.")
+            voiceController.speak("ساخت فایل عکس ناموفق بود.")
+            return
+        }
+
+        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            clipData = ClipData.newUri(contentResolver, "EL_AGENT photo output", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        pendingPhotoUri = uri
+        try {
+            // Start the implicit intent directly; package visibility must not hide a valid camera app.
+            startActivityForResult(cameraIntent, cameraCaptureRequest)
+            setStatus("دوربین Android باز شد؛ پس از ثبت عکس، تصویر در پوشهٔ Pictures/EL_AGENT ذخیره می‌شود.")
+        } catch (error: Exception) {
+            pendingPhotoUri = null
+            contentResolver.delete(uri, null, null)
+            setStatus("بازکردن دوربین ناموفق بود: " + (error.message ?: "خطای Android"))
+        }
+    }
+
+    private fun addCameraControls(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "دوربین و تصویر"
+            textSize = 17f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "فرمان «سیا، عکس بگیر» برنامهٔ دوربین رسمی Android را باز می‌کند. EL_AGENT از Camera API مستقیم استفاده نمی‌کند؛ عکس پس از تأیید و ثبت در دوربین، در پوشهٔ Pictures/EL_AGENT ذخیره می‌شود."
+            textSize = 12f
+            setTextColor(Color.rgb(172, 186, 202))
+        }, fieldParams())
+        root.addView(Button(this).apply {
+            text = "📷 گرفتن عکس با دوربین گوشی"
+            setOnClickListener { requestPhotoCapture() }
+        }, buttonParams())
+    }
+
+    private fun addReminderControls(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "یادآوری‌های محلی"
+            textSize = 17f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "مثال: «سیا، ۵ دقیقه دیگه یادم بنداز آب بخور». یادآوری‌ها روی همین دستگاه ذخیره می‌شوند و بعد از راه‌اندازی مجدد گوشی دوباره زمان‌بندی خواهند شد. زمان اعلان ممکن است با سیاست صرفه‌جویی باتری Android کمی جابه‌جا شود."
+            textSize = 12f
+            setTextColor(Color.rgb(172, 186, 202))
+        }, fieldParams())
+        root.addView(Button(this).apply {
+            text = "نمایش یادآوری‌های فعال"
+            setOnClickListener { showReminders() }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "لغو همهٔ یادآوری‌ها"
+            setOnClickListener { confirmCancelAllReminders() }
+        }, buttonParams())
+    }
+
+    private fun addPermissionCenterControls(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "مرکز دسترسی‌های مالک"
+            textSize = 20f
+            setTextColor(Color.rgb(95, 202, 176))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "هیچ دسترسی حساسی خودکار فعال نمی‌شود. هر گزینه به‌صورت جداگانه توضیح داده می‌شود و فعال‌سازی نهایی در صفحهٔ رسمی Android با خود مالک است."
+            textSize = 12f
+            setTextColor(Color.rgb(172, 186, 202))
+        }, fieldParams())
+        accessStatusView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.rgb(198, 214, 225))
+            setPadding(14, 14, 14, 14)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(23, 32, 47))
+                cornerRadius = 16f
+                setStroke(1, Color.rgb(40, 53, 73))
+            }
+        }
+        root.addView(accessStatusView, fieldParams())
+        root.addView(Button(this).apply {
+            text = "به‌روزرسانی وضعیت دسترسی‌ها"
+            setOnClickListener { refreshAccessStatus() }
+        }, buttonParams())
+
+        root.addView(TextView(this).apply {
+            text = "مجوزهای زمان اجرا"
+            textSize = 16f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        addRuntimePermissionButton(root, "میکروفون", Manifest.permission.RECORD_AUDIO, 4102)
+        addRuntimePermissionButton(root, "مخاطبین", Manifest.permission.READ_CONTACTS, readContactsRequest)
+        addRuntimePermissionButton(root, "تماس تلفنی", Manifest.permission.CALL_PHONE, callPhoneRequest)
+        if (Build.VERSION.SDK_INT >= 33) {
+            addRuntimePermissionButton(root, "نمایش اعلان‌ها", Manifest.permission.POST_NOTIFICATIONS, postNotificationsRequest)
+        }
+
+        root.addView(TextView(this).apply {
+            text = "دسترسی‌های ویژهٔ Android"
+            textSize = 16f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        root.addView(Button(this).apply {
+            text = "فعال‌سازی کنترل محدود رابط گوشی · Accessibility"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "دسترسی Accessibility",
+                    "این سرویس امکان فرمان‌های سیستمی محدود و پیمایش صفحه را می‌دهد. نسخهٔ فعلی محتوای پنجره‌ها را نمی‌خواند و روی دکمه‌های برنامه‌های دیگر کلیک نمی‌کند. EL_AGENT فقط پس از فرمان صریح تو عمل می‌کند.",
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "دسترسی اعلان‌ها · Notification Listener"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "دسترسی به اعلان‌ها",
+                    "این دسترسی می‌تواند متن اعلان‌های برنامه‌ها را در اختیار EL_AGENT بگذارد. برای نمایش اعلان‌های اخیر، پیش‌نمایش کوتاه فقط در حافظهٔ موقت همین گوشی نگهداری می‌شود؛ به Hub یا سرویس هوش مصنوعی ارسال نمی‌شود.",
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "اجازهٔ تغییر تنظیمات قابل‌نوشتن"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "تغییر تنظیمات سیستم",
+                    "این مجوز برای تغییر تنظیمات قابل‌نوشتن مانند روشنایی صفحه استفاده می‌شود؛ تنظیمات محافظت‌شدهٔ سیستم را باز نمی‌کند.",
+                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "دسترسی آمار استفاده از برنامه‌ها"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "آمار استفاده از برنامه‌ها",
+                    "این دسترسی می‌تواند زمان و الگوی استفاده از برنامه‌ها را نشان دهد. در نسخهٔ فعلی فقط وضعیت مجوز بررسی می‌شود؛ دادهٔ استفاده به سرور ارسال نمی‌شود.",
+                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "گزارش روزانهٔ مصرف برنامه‌ها"
+            setOnClickListener {
+                val message = showUsageInsights()
+                setStatus(message)
+                voiceController.speak(message)
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "دسترسی مدیریت مزاحم نشوید"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "سیاست اعلان‌ها و مزاحم نشوید",
+                    "این دسترسی امکان مدیریت سیاست اعلان‌ها و حالت‌های مزاحم نشوید را می‌دهد. رفتار دقیق تابع نسخهٔ Android است.",
+                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                )
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "فعال‌کردن مزاحم نشوید"
+            setOnClickListener {
+                runCatching { setDoNotDisturb(true) }
+                    .onSuccess { setStatus(it); voiceController.speak(it) }
+                    .onFailure { setStatus("فعال‌سازی DND ناموفق بود: " + (it.message ?: "خطای Android")) }
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "خاموش‌کردن مزاحم نشوید"
+            setOnClickListener {
+                runCatching { setDoNotDisturb(false) }
+                    .onSuccess { setStatus(it); voiceController.speak(it) }
+                    .onFailure { setStatus("خاموش‌سازی DND ناموفق بود: " + (it.message ?: "خطای Android")) }
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "مدیریت آلارم‌های دقیق"
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    showOwnerDisclosure(
+                        "آلارم دقیق",
+                        "دسترسی آلارم دقیق فقط برای یادآور یا آلارم زمان‌دارِ واقعاً دقیق لازم است و ممکن است توسط Android لغو شود.",
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+                    )
+                } else setStatus("در این نسخهٔ Android دسترسی جداگانهٔ آلارم دقیق لازم نیست.")
+            }
+        }, buttonParams())
+        root.addView(Button(this).apply {
+            text = "تنظیمات مصرف باتری EL_AGENT"
+            setOnClickListener {
+                showOwnerDisclosure(
+                    "تنظیمات باتری",
+                    "این صفحه فقط تنظیمات باتری خود برنامه را باز می‌کند. درخواست حذف محدودیت باتری به‌صورت خودکار انجام نمی‌شود، چون مصرف باتری و اجرای پس‌زمینه را افزایش می‌دهد.",
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                )
+            }
+        }, buttonParams())
+
+        root.addView(TextView(this).apply {
+            text = "پنل‌های سریع سیستم"
+            textSize = 16f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        addPanelButton(root, "باز کردن پنل Wi-Fi", "wifi")
+        addPanelButton(root, "باز کردن پنل اینترنت", "internet")
+        addPanelButton(root, "باز کردن تنظیمات Bluetooth", "bluetooth")
+        addPanelButton(root, "باز کردن پنل صدا", "volume")
+        refreshAccessStatus()
+    }
+
+    private fun addPanelButton(root: LinearLayout, label: String, panel: String) {
+        root.addView(Button(this).apply {
+            text = label
+            setOnClickListener {
+                runCatching { setStatus(openSettingsPanel(panel)) }
+                    .onFailure { setStatus("بازکردن پنل ناموفق بود: ${it.message ?: "خطای Android"}") }
+            }
+        }, buttonParams())
+    }
+
+    private fun addRuntimePermissionButton(
+        root: LinearLayout,
+        label: String,
+        permission: String,
+        requestCode: Int
+    ) {
+        root.addView(Button(this).apply {
+            text = "مجوز $label را بررسی/درخواست کن"
+            setOnClickListener {
+                if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+                    setStatus("مجوز $label از قبل فعال است.")
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("درخواست مجوز $label")
+                        .setMessage("فقط برای قابلیت مرتبط استفاده می‌شود. Android خودش انتخاب نهایی را از تو می‌گیرد.")
+                        .setNegativeButton("انصراف", null)
+                        .setPositiveButton("درخواست از Android") { _, _ ->
+                            pendingGenericPermissionLabel = label
+                            requestPermissions(arrayOf(permission), genericPermissionRequest)
+                        }
+                        .show()
+                }
+            }
+        }, buttonParams())
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val enabled = Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+        val component = ComponentName(this, ELAgentAccessibilityService::class.java).flattenToString()
+        val services = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        return enabled && services.split(':').any { it.equals(component, ignoreCase = true) }
+    }
+
+    private fun isNotificationListenerEnabled(): Boolean {
+        val component = ComponentName(this, ELAgentNotificationListenerService::class.java).flattenToString()
+        val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        return listeners.split(':').any { it.equals(component, ignoreCase = true) }
+    }
+
+    /**
+     * Shows the last 24 hours of app foreground time locally.
+     * Usage data is never added to command context or transmitted to Hub/providers.
+     */
+    /**
+     * Uses the system MediaSession API and the owner's Notification Listener grant.
+     * It sends transport commands only; it does not read track titles or notification text.
+     */
+    private fun controlMediaPlayback(action: String): String {
+        if (!isNotificationListenerEnabled()) {
+            showOwnerDisclosure(
+                "دسترسی کنترل پخش رسانه",
+                "برای کنترل پخش برنامه‌های رسانه‌ای، Android باید دسترسی اعلان‌ها را به EL_AGENT بدهد تا بتواند جلسه‌های رسانهٔ فعال را پیدا کند. EL_AGENT عنوان آهنگ، متن اعلان یا محتوای پیام‌ها را برای این قابلیت نمی‌خواند.",
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            )
+            return "برای کنترل پخش، ابتدا دسترسی اعلان‌ها را در تنظیمات Android فعال کن و فرمان را دوباره بگو."
+        }
+
+        val component = ComponentName(this, ELAgentNotificationListenerService::class.java)
+        val sessionManager = getSystemService(android.content.Context.MEDIA_SESSION_SERVICE)
+            as android.media.session.MediaSessionManager
+        val controllers = sessionManager.getActiveSessions(component)
+        val supportedController = controllers.firstOrNull { controller ->
+            val state = controller.playbackState ?: return@firstOrNull false
+            val stateIsActive = state.state in setOf(
+                android.media.session.PlaybackState.STATE_PLAYING,
+                android.media.session.PlaybackState.STATE_PAUSED,
+                android.media.session.PlaybackState.STATE_BUFFERING,
+                android.media.session.PlaybackState.STATE_CONNECTING
+            )
+            stateIsActive && MediaTransportActionPolicy.supports(action, state.actions)
+        } ?: return "جلسهٔ رسانه‌ای فعالی که این فرمان را پشتیبانی کند پیدا نشد."
+
+        when (action) {
+            "play" -> supportedController.transportControls.play()
+            "pause" -> supportedController.transportControls.pause()
+            "next" -> supportedController.transportControls.skipToNext()
+            "previous" -> supportedController.transportControls.skipToPrevious()
+        }
+        val message = when (action) {
+            "play" -> "فرمان ادامهٔ پخش به برنامهٔ رسانه ارسال شد."
+            "pause" -> "فرمان مکث به برنامهٔ رسانه ارسال شد."
+            "next" -> "فرمان قطعهٔ بعدی به برنامهٔ رسانه ارسال شد."
+            else -> "فرمان قطعهٔ قبلی به برنامهٔ رسانه ارسال شد."
+        }
+        return message
+    }
+
+    private fun addMediaControls(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "کنترل پخش رسانه"
+            textSize = 17f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "این کنترل‌ها از جلسهٔ رسانه‌ای فعال Android استفاده می‌کنند و به مجوز Notification Listener نیاز دارند. اگر برنامهٔ پخش از فرمان پشتیبانی نکند، تغییری انجام نمی‌شود."
+            textSize = 12f
+            setTextColor(Color.rgb(172, 186, 202))
+        }, fieldParams())
+        val actions = listOf(
+            "▶ ادامهٔ پخش" to "play",
+            "⏸ مکث" to "pause",
+            "⏭ قطعهٔ بعدی" to "next",
+            "⏮ قطعهٔ قبلی" to "previous"
+        )
+        actions.forEach { (label, action) ->
+            root.addView(Button(this).apply {
+                text = label
+                setOnClickListener {
+                    runCatching { controlMediaPlayback(action) }
+                        .onSuccess { setStatus(it); voiceController.speak(it) }
+                        .onFailure {
+                            setStatus("فرمان رسانه اجرا نشد: " + (it.message ?: "خطای Android"))
+                        }
+                }
+            }, buttonParams())
+        }
+    }
+
+    private fun showUsageInsights(): String {
+        if (!hasUsageAccess()) {
+            showOwnerDisclosure(
+                "فعال‌سازی گزارش مصرف برنامه‌ها",
+                "برای گزارش تجمیعی روزانهٔ مدت استفاده از برنامه‌ها، Android باید دسترسی Usage Access را به EL_AGENT بدهد. اعداد را خود Android به‌صورت بازه‌های روزانه ارائه می‌کند و الزاماً معادل یک بازهٔ دقیق و شناور ۲۴ ساعته نیستند. داده فقط روی همین گوشی نمایش داده می‌شود و به Hub یا سرویس هوش مصنوعی ارسال نمی‌شود.",
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            )
+            return "برای گزارش روزانهٔ مصرف برنامه‌ها، ابتدا دسترسی Usage Access را در تنظیمات Android فعال کن و فرمان را دوباره بگو."
+        }
+
+        val now = System.currentTimeMillis()
+        val start = now - TimeUnit.HOURS.toMillis(24)
+        val usageManager = getSystemService(USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+        val entries = usageManager.queryUsageStats(
+            android.app.usage.UsageStatsManager.INTERVAL_DAILY,
+            start,
+            now
+        ).orEmpty()
+
+        val totals = entries
+            .filter { it.packageName != packageName && it.totalTimeInForeground > 0L }
+            .groupBy { it.packageName }
+            .mapValues { (_, values) -> values.sumOf { it.totalTimeInForeground } }
+            .entries
+            .sortedByDescending { it.value }
+            .take(12)
+
+        if (totals.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("گزارش روزانهٔ مصرف برنامه‌ها")
+                .setMessage("Android هنوز دادهٔ تجمیعی روزانهٔ قابل‌نمایشی ارائه نکرده است. ممکن است دسترسی تازه فعال شده باشد یا آمار هنوز آماده نشده باشد.")
+                .setPositiveButton("بستن", null)
+                .show()
+            return "دادهٔ مصرف برنامه‌ها در حال حاضر در دسترس نیست."
+        }
+
+        val rows = totals.map { item ->
+            val label = runCatching {
+                val info = packageManager.getApplicationInfo(item.key, 0)
+                packageManager.getApplicationLabel(info).toString()
+            }.getOrDefault(item.key)
+            val hours = item.value / 3_600_000L
+            val minutes = (item.value % 3_600_000L) / 60_000L
+            val duration = if (hours > 0L) hours.toString() + " ساعت و " + minutes + " دقیقه"
+                else minutes.toString() + " دقیقه"
+            "• " + label + " — " + duration
+        }
+        AlertDialog.Builder(this)
+            .setTitle("مصرف برنامه‌ها · گزارش روزانهٔ Android")
+            .setMessage(rows.joinToString("\n"))
+            .setPositiveButton("بستن", null)
+            .show()
+        return "گزارش تجمیعی روزانهٔ مصرف برنامه‌ها فقط روی همین گوشی نمایش داده شد."
+    }
+
+    /**
+     * Changes DND only after the owner has granted Android's notification policy access.
+     */
+    private fun setDoNotDisturb(enabled: Boolean): String {
+        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (!notificationManager.isNotificationPolicyAccessGranted) {
+            showOwnerDisclosure(
+                "دسترسی حالت مزاحم نشوید",
+                "برای تغییر حالت مزاحم نشوید، Android باید مجوز Notification Policy Access را به EL_AGENT بدهد. این مجوز فقط پس از تأیید تو در تنظیمات سیستم فعال می‌شود.",
+                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            )
+            return "برای کنترل مزاحم نشوید، ابتدا مجوز Notification Policy Access را فعال کن و فرمان را دوباره بگو."
+        }
+        notificationManager.setInterruptionFilter(
+            if (enabled) NotificationManager.INTERRUPTION_FILTER_NONE
+            else NotificationManager.INTERRUPTION_FILTER_ALL
+        )
+        return if (enabled) "حالت مزاحم نشوید روشن شد." else "حالت مزاحم نشوید خاموش شد."
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager
+        return appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) ==
+            AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun refreshAccessStatus() {
+        if (!::accessStatusView.isInitialized) return
+        val notificationListener = isNotificationListenerEnabled()
+        val accessibility = isAccessibilityServiceEnabled()
+        val writeSettings = Settings.System.canWrite(this)
+        val usage = hasUsageAccess()
+        val dnd = (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).isNotificationPolicyAccessGranted
+        val exactAlarm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            (getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+        val microphone = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val contacts = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        val phone = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val notifications = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        accessStatusView.text = listOf(
+            "میکروفون: ${stateLabel(microphone)}",
+            "مخاطبین: ${stateLabel(contacts)}",
+            "تماس: ${stateLabel(phone)}",
+            "اعلان‌های برنامه: ${stateLabel(notifications)}",
+            "Accessibility: ${stateLabel(accessibility)}",
+            "Notification Listener: ${stateLabel(notificationListener)}",
+            "تغییر تنظیمات قابل‌نوشتن: ${stateLabel(writeSettings)}",
+            "آمار استفاده: ${stateLabel(usage)}",
+            "مزاحم نشوید: ${stateLabel(dnd)}",
+            "آلارم دقیق: ${stateLabel(exactAlarm)}"
+        ).joinToString("\n")
+    }
+
+    private fun stateLabel(granted: Boolean): String = if (granted) "فعال" else "غیرفعال"
+
+    private fun showRecentNotifications(): String {
+        if (!isNotificationListenerEnabled()) {
+            showOwnerDisclosure(
+                "فعال‌سازی دسترسی اعلان‌ها",
+                "اعلان‌ها ممکن است حاوی پیام خصوصی باشند. EL_AGENT فقط پس از فرمان تو پیش‌نمایش آخرین اعلان‌ها را روی همین گوشی نشان می‌دهد و آن‌ها را به مدل یا Hub نمی‌فرستد.",
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            )
+            return "برای دیدن اعلان‌ها، دسترسی اعلان‌ها را در تنظیمات Android فعال کن."
+        }
+        val items = LocalNotificationCache.recent()
+        val message = if (items.isEmpty()) {
+            "اعلان تازه‌ای در حافظهٔ موقت EL_AGENT موجود نیست. سرویس فقط اعلان‌های جدید پس از فعال‌سازی را ثبت می‌کند."
+        } else {
+            items.take(12).joinToString("\n\n") { item ->
+                "${item.appLabel} · ${item.title}\n${item.text}"
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("اعلان‌های اخیر · فقط روی دستگاه")
+            .setMessage(message)
+            .setPositiveButton("بستن", null)
+            .setNeutralButton("پاک‌کردن پیش‌نمایش‌ها") { _, _ -> LocalNotificationCache.clear(); setStatus("پیش‌نمایش‌های موقت اعلان پاک شدند.") }
+            .show()
+        return "اعلان‌های اخیر در پنجرهٔ محلی نمایش داده شدند."
+    }
+
+    private fun appSearchTerms(target: String): List<String> {
+        val normalized = normalizeDeviceText(target)
+        val aliases = when (normalized) {
+            "تلگرام" -> listOf("telegram")
+            "واتساپ", "واتس اپ" -> listOf("whatsapp")
+            "اینستاگرام" -> listOf("instagram")
+            "یوتیوب" -> listOf("youtube")
+            "کروم" -> listOf("chrome", "google chrome")
+            "دوربین" -> listOf("camera")
+            "ماشین حساب", "حسابگر" -> listOf("calculator")
+            "تنظیمات" -> listOf("settings")
+            "پیامک", "پیام ها" -> listOf("messages", "messaging")
+            "نقشه" -> listOf("maps")
+            "گالری" -> listOf("gallery", "photos")
+            else -> emptyList()
+        }
+        return (listOf(normalized) + aliases).distinct().filter { it.isNotBlank() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchInstalledAppByName(target: String) {
+        val terms = appSearchTerms(target)
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = runCatching {
+            packageManager.queryIntentActivities(launcherIntent, 0)
+                .filter { it.activityInfo != null && it.activityInfo.packageName != packageName }
+                .groupBy { it.activityInfo.packageName }
+                .values.map { it.first() }
+                .map { info ->
+                    LaunchableApp(
+                        info.loadLabel(packageManager).toString(),
+                        info.activityInfo.packageName,
+                        info.activityInfo.name
+                    )
+                }
+        }.getOrElse {
+            setStatus("فهرست برنامه‌های قابل اجرا از Android دریافت نشد.")
+            return
+        }
+        val ranked = apps.mapNotNull { app ->
+            val label = normalizeDeviceText(app.label)
+            val packageLabel = normalizeDeviceText(app.packageName.replace('.', ' '))
+            val score = terms.maxOfOrNull { term ->
+                when {
+                    label == term -> 100
+                    label.startsWith(term) -> 85
+                    label.contains(term) -> 70
+                    packageLabel.contains(term) -> 60
+                    term.contains(label) && label.length >= 3 -> 40
+                    else -> 0
+                }
+            } ?: 0
+            if (score > 0) score to app else null
+        }.sortedByDescending { it.first }
+
+        if (ranked.isEmpty()) {
+            val message = "برنامهٔ «$target» پیدا نشد. ممکن است نصب نباشد یا در فهرست برنامه‌های قابل اجرا نمایش داده نشود."
+            setStatus(message)
+            voiceController.speak(message)
+            return
+        }
+        val bestScore = ranked.first().first
+        val matches = ranked.filter { it.first == bestScore }.map { it.second }
+        if (matches.size == 1) {
+            launchSelectedApp(matches.first())
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("چند برنامه با نام «$target» پیدا شد")
+            .setItems(matches.map { it.label }.toTypedArray()) { _, which ->
+                if (which in matches.indices) launchSelectedApp(matches[which])
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
+        setStatus("چند برنامهٔ مشابه پیدا شد؛ یکی را انتخاب کن.")
+    }
+
+    private fun launchSelectedApp(app: LaunchableApp) {
+        runCatching {
+            startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(app.packageName, app.activityName)
+            )
+        }.onSuccess {
+            val message = "برنامهٔ ${app.label} باز شد."
+            setStatus(message)
+            voiceController.speak(message)
+        }.onFailure {
+            val message = "باز کردن برنامهٔ ${app.label} ناموفق بود: ${it.message ?: "خطای Android"}"
+            setStatus(message)
+            voiceController.speak(message)
         }
     }
 
@@ -1250,10 +2581,22 @@ class MainActivity : Activity() {
         )
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingPhotoUri?.toString()?.let { outState.putString(STATE_PENDING_PHOTO_URI, it) }
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onResume() {
         super.onResume()
         activityInForeground = true
         if (::fatherContactStatus.isInitialized) fatherContactStatus.text = fatherContactSummary()
+        refreshAccessStatus()
+        runCatching { ReminderManager(this).rescheduleAfterBoot() }
+            .onFailure { setStatus("بازیابی یادآوری‌ها انجام نشد: " + (it.message ?: "خطای نامشخص")) }
+        if (intent?.action == ReminderManager.ACTION_OPEN_REMINDERS) {
+            setIntent(Intent(intent).apply { action = null })
+            window.decorView.post { showReminders() }
+        }
         updateExecutionUi()
     }
 
@@ -1265,7 +2608,7 @@ class MainActivity : Activity() {
             voiceActive = false
             if (::voiceButton.isInitialized) {
                 voiceButton.isEnabled = true
-                voiceButton.text = "شروع فرمان صوتی (محلی)"
+                voiceButton.text = "🎙  دریافت دستور صوتی"
             }
         }
         super.onPause()
