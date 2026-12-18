@@ -1386,7 +1386,7 @@ class MainActivity : Activity() {
         voiceActive = false
         if (::voiceButton.isInitialized) {
             voiceButton.isEnabled = true
-            voiceButton.text = "🎙  دریافت دستور صوتی"
+            voiceButton.text = "🎙  صحبت با سیا"
         }
     }
 
@@ -2708,7 +2708,7 @@ class MainActivity : Activity() {
             voiceActive = false
             if (::voiceButton.isInitialized) {
                 voiceButton.isEnabled = true
-                voiceButton.text = "🎙  دریافت دستور صوتی"
+                voiceButton.text = "🎙  صحبت با سیا"
             }
         }
         super.onPause()
