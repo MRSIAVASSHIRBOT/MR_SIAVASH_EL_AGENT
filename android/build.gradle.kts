@@ -8,8 +8,6 @@ plugins {
 }
 
 val whisperTinyAsset = layout.projectDirectory.file("src/main/assets/whisper/ggml-tiny.bin")
-val persianTtsArchive = layout.buildDirectory.file("downloads/vits-piper-fa_IR-gyro-medium.tar.bz2")
-val persianTtsAssetDir = layout.projectDirectory.dir("src/main/assets/tts/vits-piper-fa_IR-gyro-medium")
 val downloadWhisperTinyModel by tasks.registering {
     outputs.file(whisperTinyAsset)
     doLast {
@@ -62,14 +60,21 @@ val downloadWhisperTinyModel by tasks.registering {
     }
 }
 
-val downloadPersianTtsModel by tasks.registering {
-    val archive = persianTtsArchive.get().asFile
-    val modelFile = persianTtsAssetDir.file("fa_IR-gyro-medium.onnx").asFile
-    outputs.file(modelFile)
+
+val tinyAvaCommit = "188fd27c7df8a3672f06ccc172885916256b87e6"
+val tinyAvaAssets = listOf(
+    Triple("g2p_encoder.onnx", 3_459_754L, "4552ee4941dd67ff3e4adb26e5c47787cd947b21"),
+    Triple("g2p_decoder.onnx", 5_305_604L, "29d7ef2f6c8ca944d9ad655625e1d194a3b757a2"),
+    Triple("tiny-ava-v2.onnx", 36_034_045L, "ae801508cd75ae8dae44c186a0c5c0af0f394e77"),
+    Triple("en/lexicon_en.tsv", 3_454_357L, "7d74d35e416140428fcab093aa37a43b0279548d")
+)
+val tinyAvaAssetsRoot = layout.projectDirectory.dir("src/main/assets/models")
+val downloadTinyAvaModels by tasks.registering {
+    outputs.files(tinyAvaAssets.map { tinyAvaAssetsRoot.file(it.first).asFile })
     doLast {
-        val expected = "75dc485f0c0528b1b07800464e5c72f4229339919525b3f634aa89690988d30e"
-        fun sha256(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
+        fun gitBlobSha1(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-1")
+            digest.update("blob ${file.length()}\\u0000".toByteArray(Charsets.UTF_8))
             file.inputStream().buffered().use { input ->
                 val buffer = ByteArray(128 * 1024)
                 while (true) {
@@ -80,17 +85,18 @@ val downloadPersianTtsModel by tasks.registering {
             }
             return digest.digest().joinToString("") { "%02x".format(it) }
         }
-        if (modelFile.isFile && modelFile.length() > 10L * 1024L * 1024L) return@doLast
-        archive.parentFile.mkdirs()
-        if (!archive.isFile || sha256(archive) != expected) {
-            val staging = File(archive.parentFile, archive.name + ".part")
+        for ((relativePath, expectedSize, expectedSha) in tinyAvaAssets) {
+            val target = tinyAvaAssetsRoot.file(relativePath).asFile
+            if (target.isFile && target.length() == expectedSize && gitBlobSha1(target) == expectedSha) continue
+            target.parentFile.mkdirs()
+            val staging = File(target.parentFile, target.name + ".part")
             try {
-                val connection = URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fa_IR-gyro-medium.tar.bz2")
-                    .openConnection().apply {
-                        connectTimeout = 20000
-                        readTimeout = 120000
-                        setRequestProperty("User-Agent", "MR-SIAVASH-EL-AGENT-Android-Build")
-                    }
+                val url = "https://raw.githubusercontent.com/mallahyari/tiny-ava/$tinyAvaCommit/android-app/app/src/main/assets/models/$relativePath"
+                val connection = URL(url).openConnection().apply {
+                    connectTimeout = 20000
+                    readTimeout = 180000
+                    setRequestProperty("User-Agent", "MR-SIAVASH-EL-AGENT-Android-Build")
+                }
                 connection.getInputStream().use { input ->
                     staging.outputStream().buffered().use { output ->
                         val buffer = ByteArray(128 * 1024)
@@ -99,31 +105,19 @@ val downloadPersianTtsModel by tasks.registering {
                             val count = input.read(buffer)
                             if (count < 0) break
                             total += count
-                            check(total <= 90L * 1024L * 1024L) { "Persian TTS archive exceeds size limit" }
+                            check(total <= expectedSize) { "Tiny-Ava asset exceeds expected size: $relativePath" }
                             output.write(buffer, 0, count)
                         }
                     }
                 }
-                check(staging.length() in (50L * 1024L * 1024L)..(90L * 1024L * 1024L)) {
-                    "Persian TTS archive has an invalid size"
-                }
-                check(sha256(staging) == expected) { "Persian TTS archive SHA-256 verification failed" }
-                if (archive.exists()) archive.delete()
-                check(staging.renameTo(archive)) { "Could not move verified Persian TTS archive into place" }
+                check(staging.length() == expectedSize) { "Tiny-Ava asset size mismatch: $relativePath" }
+                check(gitBlobSha1(staging) == expectedSha) { "Tiny-Ava Git blob SHA-1 mismatch: $relativePath" }
+                if (target.exists()) target.delete()
+                check(staging.renameTo(target)) { "Could not move verified Tiny-Ava asset into place: $relativePath" }
             } finally {
                 staging.delete()
             }
         }
-        persianTtsAssetDir.asFile.deleteRecursively()
-        persianTtsAssetDir.asFile.parentFile.mkdirs()
-        copy {
-            from(tarTree(resources.bzip2(archive)))
-            into(persianTtsAssetDir.asFile.parentFile)
-        }
-        check(modelFile.isFile && modelFile.length() > 10L * 1024L * 1024L) {
-            "Persian TTS model extraction failed or produced an invalid model"
-        }
-        check(persianTtsAssetDir.file("tokens.txt").asFile.isFile) { "Persian TTS tokens are missing" }
     }
 }
 
@@ -135,7 +129,7 @@ android {
         applicationId = "ir.mrsiavash.elagent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
+        versionCode = 8
         versionName = "0.9.0"
         ndk {
             abiFilters += "arm64-v8a"
@@ -180,12 +174,11 @@ android {
 }
 
 tasks.named("preBuild").configure {
-    dependsOn(downloadWhisperTinyModel, downloadPersianTtsModel)
+    dependsOn(downloadWhisperTinyModel, downloadTinyAvaModels)
 }
 
 dependencies {
-    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
-    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
