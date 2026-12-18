@@ -7,7 +7,7 @@
 - New home screen with a layered navy/indigo hero, cyan/violet/amber accents, and quick actions for time, battery, flashlight, and tools.
 - Tools are grouped by permissions, reminders, camera, and media.
 - The AI tab now includes a conversational chat workspace, up to six recent in-memory turns for follow-up context, a clear-conversation action, and the reviewed execution planner.
-- Device calls resolve the contact from the spoken name on the phone. Ambiguous matches require the user to choose. The fixed father-contact setup path has been removed.
+- Device calls resolve the contact from the spoken name on the phone. Ambiguous matches require the user to choose. No saved quick-contact setup is required; the name in the command drives the search.
 - Bundled Whisper Tiny provides local speech-to-text after the user presses the microphone button.
 - Bundled Tiny-Ava v2 provides offline Persian and English text-to-speech. Persian voices Parisa and Mana are selectable; speech is enabled by default.
 - Speech controls include enable/disable, speed, volume, pause, resume, and stop. The model loads on first use to reduce startup memory use.
