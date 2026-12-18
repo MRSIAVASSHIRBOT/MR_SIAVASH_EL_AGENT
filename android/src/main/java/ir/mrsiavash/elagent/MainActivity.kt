@@ -1616,16 +1616,6 @@ class MainActivity : Activity() {
 
     private fun requestContactCall(target: String) {
         if (target.isBlank()) return
-        // Preserve the existing encrypted quick-contact shortcut where it is already configured.
-        val normalizedTarget = normalizeDeviceText(target)
-        val fatherAliases = setOf("پدر", "پدرم", "بابا", "بابام")
-        if (normalizedTarget in fatherAliases && store.fatherContactPhone().isNotBlank()) {
-            requestCallPermissionAndPlace(
-                store.fatherContactPhone(),
-                store.fatherContactName().ifBlank { "پدر" }
-            )
-            return
-        }
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             pendingContactLookupName = target
             requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), readContactsRequest)
