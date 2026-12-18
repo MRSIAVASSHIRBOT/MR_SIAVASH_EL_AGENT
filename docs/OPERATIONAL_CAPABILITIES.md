@@ -69,8 +69,8 @@ All sensitive previews are local-only. Any future capability that transmits cont
 - The explicit wake-word command for taking a photo launches the system camera through ACTION_IMAGE_CAPTURE; EL_AGENT does not request the CAMERA runtime permission or access the camera sensor directly.
 - A MediaStore destination is created under Pictures/EL_AGENT and shared with the selected camera app through a scoped content-URI grant.
 - On Android 9 and earlier, legacy shared-storage permission is requested only when the owner invokes camera capture. Android 10+ uses scoped MediaStore insertion without broad storage access.
-- If the owner cancels, the camera app is unavailable, or no image bytes are returned, the temporary MediaStore row is deleted.
-- A successful camera result is verified for non-empty image content before EL_AGENT reports success.
+- If the owner cancels, the camera app is unavailable, or no decodable image is returned, the temporary MediaStore row is deleted.
+- A successful camera result is checked with bounds-only image decoding (positive width and height); the full image is not loaded into memory just for validation.
 
 
 ### Explicit media transport controls

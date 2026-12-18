@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.content.ContentValues
 import android.content.ClipData
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -994,12 +995,16 @@ class MainActivity : Activity() {
                 voiceController.speak("گرفتن عکس لغو شد.")
                 return
             }
-            val hasPhoto = runCatching {
-                contentResolver.openInputStream(photoUri)?.use { it.read() >= 0 } ?: false
+            val hasValidImage = runCatching {
+                contentResolver.openInputStream(photoUri)?.use { stream ->
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeStream(stream, null, options)
+                    options.outWidth > 0 && options.outHeight > 0
+                } ?: false
             }.getOrDefault(false)
-            if (!hasPhoto) {
+            if (!hasValidImage) {
                 contentResolver.delete(photoUri, null, null)
-                setStatus("برنامهٔ دوربین فایل عکس معتبری تحویل نداد؛ فایل ناقص پاک شد.")
+                setStatus("برنامهٔ دوربین تصویر قابل‌خواندنی تحویل نداد؛ فایل ناقص پاک شد.")
                 voiceController.speak("ذخیرهٔ عکس ناموفق بود.")
                 return
             }
@@ -2234,17 +2239,7 @@ class MainActivity : Activity() {
                 android.media.session.PlaybackState.STATE_BUFFERING,
                 android.media.session.PlaybackState.STATE_CONNECTING
             )
-            val actions = state.actions
-            val requiredAction = when (action) {
-                "play" -> android.media.session.PlaybackState.ACTION_PLAY
-                "pause" -> android.media.session.PlaybackState.ACTION_PAUSE
-                "next" -> android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT
-                "previous" -> android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                else -> return@firstOrNull false
-            }
-            val genericPlayPause = action in setOf("play", "pause") &&
-                (actions and android.media.session.PlaybackState.ACTION_PLAY_PAUSE) != 0L
-            stateIsActive && ((actions and requiredAction) != 0L || genericPlayPause)
+            stateIsActive && MediaTransportActionPolicy.supports(action, state.actions)
         } ?: return "جلسهٔ رسانه‌ای فعالی که این فرمان را پشتیبانی کند پیدا نشد."
 
         when (action) {
