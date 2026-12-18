@@ -507,7 +507,7 @@ class MainActivity : Activity() {
         }, fieldParams())
         root.addView(TextView(this).apply { text = "دسترسی‌ها و حریم خصوصی"; textSize = 15f; setTextColor(Color.rgb(126, 190, 255)) }, fieldParams())
         addPermissionCenterControls(root)
-        root.addView(TextView(this).apply { text = "یادآورها"; textSize = 15f; setTextColor(Color.rgb(190, 160, 255)) }, fieldParams())
+        root.addView(TextView(this).apply { text = "یادآورها"; textSize = 15f; setTextColor(Color.rgb(92, 185, 138)) }, fieldParams())
         addReminderControls(root)
         root.addView(TextView(this).apply { text = "دوربین و تصویر"; textSize = 15f; setTextColor(Color.rgb(255, 190, 126)) }, fieldParams())
         addCameraControls(root)
@@ -752,13 +752,14 @@ class MainActivity : Activity() {
                     is Button -> {
                         if (view.tag == "navigation") continue
                         val label = view.text?.toString().orEmpty()
-                        val isPrimary = label.contains("🎙") || label == "ارسال" || label.contains("ساخت برنامه") ||
+                        val isPrimary = label.contains("🎙") || label == "ارسال" || label.contains("ارسال پرسش") || label.contains("ساخت برنامه") ||
                             label.contains("تأیید و اجرای") || label.contains("اجرا") ||
                             label.contains("ذخیره امن") || label.contains("اتصال به Hub")
                         val isDanger = label.contains("حذف کلید") || label.contains("قطع اتصال")
                         val accent = when {
                             label.contains("ساعت") -> Color.rgb(225, 143, 88)
                             label.contains("باتری") -> Color.rgb(151, 112, 220)
+                            label.contains("یادآوری") -> Color.rgb(92, 185, 138)
                             label.contains("چراغ") -> Color.rgb(67, 174, 193)
                             label.contains("ابزار") -> Color.rgb(74, 145, 210)
                             label.contains("مدل") || label.contains("Whisper") -> Color.rgb(151, 112, 220)
@@ -767,7 +768,7 @@ class MainActivity : Activity() {
                             label.contains("🎙") || label == "ارسال" -> Color.rgb(67, 174, 193)
                             else -> Color.rgb(91, 126, 190)
                         }
-                        val isQuickAccent = label.contains("ساعت") || label.contains("باتری") || label.contains("چراغ") || label.contains("ابزارها")
+                        val isQuickAccent = label.contains("ساعت") || label.contains("باتری") || label.contains("چراغ") || label.contains("ابزارها") || label.contains("یادآوری")
                         val top = when {
                             isDanger -> Color.rgb(100, 43, 54)
                             isPrimary || isQuickAccent -> accent
@@ -2649,8 +2650,28 @@ class MainActivity : Activity() {
         bottomMargin = (12 * resources.displayMetrics.density).toInt()
     }
     private fun buttonParams() = fieldParams()
-    private fun setBusy(message: String) = runOnUiThread { status.text = message }
-    private fun setStatus(message: String) { status.text = message }
+    private fun setBusy(message: String) = runOnUiThread { setStatus(message) }
+    private fun setStatus(message: String) {
+        if (!::status.isInitialized) return
+        status.text = message
+        val normalized = message.lowercase(Locale.ROOT)
+        val accent = when {
+            listOf("ناموفق", "خطا", "نشد", "پیدا نشد", "در دسترس نیست", "مجاز نیست", "رد شد").any { normalized.contains(it) } ->
+                Color.rgb(241, 114, 127)
+            listOf("نیاز", "مجوز", "تأیید", "انتخاب کن").any { normalized.contains(it) } ->
+                Color.rgb(255, 190, 126)
+            listOf("در حال", "بررسی", "جست‌وجو", "آماده‌سازی").any { normalized.contains(it) } ->
+                Color.rgb(67, 174, 193)
+            listOf("آماده است", "فعال شد", "متصل است", "ذخیره شد", "باز شد", "روشن شد", "خاموش شد", "ثبت شد").any { normalized.contains(it) } ->
+                Color.rgb(92, 185, 138)
+            else -> Color.rgb(214, 225, 238)
+        }
+        status.setTextColor(accent)
+        (status.background?.mutate() as? GradientDrawable)?.setStroke(
+            resources.displayMetrics.density.toInt().coerceAtLeast(1),
+            accent
+        )
+    }
 
     private fun scheduleHeartbeat() {
         val request = PeriodicWorkRequestBuilder<HeartbeatWorker>(15, TimeUnit.MINUTES)
