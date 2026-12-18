@@ -36,6 +36,8 @@ import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -59,7 +61,6 @@ class MainActivity : Activity() {
     private lateinit var commandInput: EditText
     private lateinit var commandButton: Button
     private lateinit var assistantAnswerView: TextView
-    private lateinit var fatherContactStatus: TextView
     private lateinit var hubUrl: EditText
     private lateinit var pairingCode: EditText
     private lateinit var voiceController: LocalVoiceController
@@ -67,7 +68,6 @@ class MainActivity : Activity() {
     private lateinit var taskButton: Button
     private var voiceActive = false
     private val recordAudioRequest = 4102
-    private val fatherContactRequest = 4105
     private val callPhoneRequest = 4106
     private val readContactsRequest = 4107
     private val postNotificationsRequest = 4108
@@ -82,8 +82,6 @@ class MainActivity : Activity() {
     private var pendingContactLookupName: String? = null
     private var pendingCallNumber: String? = null
     private var pendingCallName: String? = null
-    private var pendingCallAfterContactSelection = false
-    private var pendingDirectCallAfterContactSelection = false
     private var pendingCallAfterPermission = false
     private val openDocumentRequest = 4103
     private lateinit var documentPreview: TextView
@@ -111,7 +109,7 @@ class MainActivity : Activity() {
         }.getOrNull()
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(10, 14, 22))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(10, 16, 29), Color.rgb(20, 24, 44), Color.rgb(12, 24, 35)))
         }
         val pageHost = android.widget.FrameLayout(this)
         fun createPage(): Pair<ScrollView, LinearLayout> {
@@ -119,7 +117,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 val density = resources.displayMetrics.density
             setPadding((22 * density).toInt(), (28 * density).toInt(), (22 * density).toInt(), (28 * density).toInt())
-                setBackgroundColor(Color.rgb(13, 19, 30))
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(13, 21, 37), Color.rgb(20, 25, 45)))
             }
             val page = ScrollView(this).apply {
                 isFillViewport = true
@@ -138,7 +136,7 @@ class MainActivity : Activity() {
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(8, 8, 8, 12)
-            setBackgroundColor(Color.rgb(18, 25, 38))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(23, 31, 51), Color.rgb(26, 29, 48)))
         }
         val navigationButtons = mutableListOf<Button>()
         fun selectPage(index: Int) {
@@ -185,10 +183,10 @@ class MainActivity : Activity() {
             setPadding((20 * density).toInt(), (22 * density).toInt(), (20 * density).toInt(), (22 * density).toInt())
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(27, 74, 73), Color.rgb(18, 35, 51), Color.rgb(17, 26, 41))
+                intArrayOf(Color.rgb(31, 55, 91), Color.rgb(48, 42, 83), Color.rgb(19, 35, 54))
             ).apply {
                 cornerRadius = 24 * density
-                setStroke((1 * density).toInt(), Color.rgb(56, 111, 108))
+                setStroke((1 * density).toInt(), Color.rgb(92, 123, 177))
             }
             addView(TextView(this@MainActivity).apply {
                 text = "MR SIAVASH  ·  EL AGENT"
@@ -197,45 +195,88 @@ class MainActivity : Activity() {
                 setTextColor(Color.rgb(112, 225, 195))
             })
             addView(TextView(this@MainActivity).apply {
-                text = "سلام، من سیا هستم"
+                text = "سلام! من سیا هستم"
                 textSize = 27f
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setTextColor(Color.rgb(245, 249, 255))
                 setPadding(0, (10 * density).toInt(), 0, (6 * density).toInt())
             })
             addView(TextView(this@MainActivity).apply {
-                text = "دستور را با صدا بگو یا تایپ کن؛ متن فرمان و پاسخ هوشمند در همین صفحه نمایش داده می‌شود."
+                text = "بگو چه کاری داری؛ یا بنویس. من فرمان را بررسی می‌کنم و نتیجه را همین‌جا نشان می‌دهم."
                 textSize = 14f
                 setLineSpacing(2 * density, 1f)
                 setTextColor(Color.rgb(204, 220, 230))
             })
             addView(TextView(this@MainActivity).apply {
-                text = "نسخهٔ ۰٫۸٫۰"
+                text = "نسخهٔ ۰٫۹٫۰ · صدای فارسی آفلاین"
                 textSize = 11f
-                setTextColor(Color.rgb(119, 191, 181))
+                setTextColor(Color.rgb(255, 190, 126))
                 setPadding(0, (12 * density).toInt(), 0, 0)
             })
         }
         homeContent.addView(heroCard, fieldParams())
         root = settingsContent
         root.addView(TextView(this).apply {
-            text = "اتصال دستگاه و مخاطب سریع"
+            text = "تنظیمات دستیار"
             textSize = 19f
-            setTextColor(Color.rgb(95, 202, 176))
+            setTextColor(Color.rgb(126, 190, 255))
         }, fieldParams())
-        root.addView(Button(this).apply {
-            text = "انتخاب مخاطب پدر از مخاطبین گوشی"
-            isAllCaps = false
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(37, 52, 72))
-            setTextColor(Color.rgb(232, 242, 250))
-            setOnClickListener { chooseFatherContact() }
-        }, buttonParams())
-        fatherContactStatus = TextView(this).apply {
-            text = fatherContactSummary()
-            textSize = 13f
-            setTextColor(Color.rgb(188, 200, 216))
+        root.addView(TextView(this).apply {
+            text = "صدای دستیار"
+            textSize = 18f
+            setTextColor(Color.rgb(190, 160, 255))
+        }, fieldParams())
+        val speechEnabledToggle = Switch(this).apply {
+            text = "پاسخ صوتی فارسی · آفلاین"
+            textSize = 15f
+            setTextColor(Color.rgb(232, 238, 248))
+            isChecked = true
+            setOnCheckedChangeListener { _, checked ->
+                if (::voiceController.isInitialized) voiceController.setSpeechEnabled(checked)
+            }
         }
-        root.addView(fatherContactStatus, fieldParams())
+        root.addView(speechEnabledToggle, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "سرعت گفتار"
+            textSize = 13f
+            setTextColor(Color.rgb(126, 190, 255))
+        }, fieldParams())
+        val speechSpeed = SeekBar(this).apply {
+            max = 50
+            progress = 19
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser && ::voiceController.isInitialized) voiceController.setSpeechSpeed(0.75f + progress / 100f)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        root.addView(speechSpeed, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "بلندی صدای دستیار"
+            textSize = 13f
+            setTextColor(Color.rgb(255, 190, 126))
+        }, fieldParams())
+        val speechVolume = SeekBar(this).apply {
+            max = 100
+            progress = 92
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser && ::voiceController.isInitialized) voiceController.setSpeechVolume(progress / 100f)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        root.addView(speechVolume, fieldParams())
+        val speechActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(Button(this@MainActivity).apply { text = "مکث"; isAllCaps = false; setOnClickListener { if (::voiceController.isInitialized) voiceController.pauseSpeaking() } }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@MainActivity).apply { text = "ادامه"; isAllCaps = false; setOnClickListener { if (::voiceController.isInitialized) voiceController.resumeSpeaking() } }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(this@MainActivity).apply { text = "توقف"; isAllCaps = false; setOnClickListener { if (::voiceController.isInitialized) voiceController.stopSpeaking() } }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        root.addView(speechActions, fieldParams())
         hubUrl = EditText(this).apply {
             hint = "Hub HTTPS address (https://...)"
             setTextColor(Color.WHITE)
@@ -253,7 +294,7 @@ class MainActivity : Activity() {
         root.addView(pairingCode, fieldParams())
         root.addView(Button(this).apply {
             text = "Pair with Hub"
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(89, 166, 230))
             setTextColor(Color.BLACK)
             setOnClickListener {
                 val url = hubUrl.text.toString()
@@ -282,7 +323,7 @@ class MainActivity : Activity() {
         taskButton = Button(this).apply {
             text = "Check Hub tasks"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(27, 35, 50))
-            setTextColor(Color.rgb(104, 196, 218))
+            setTextColor(Color.rgb(190, 160, 255))
             setOnClickListener {
                 val hub = HubClient(store)
                 if (!hub.isPaired()) {
@@ -313,7 +354,7 @@ class MainActivity : Activity() {
         root.addView(taskButton, buttonParams())
         root = homeContent
         voiceButton = Button(this).apply {
-            text = "🎙  دریافت دستور صوتی"
+            text = "🎙  صحبت با سیا"
             textSize = 18f
             isAllCaps = false
             minHeight = 72
@@ -323,12 +364,12 @@ class MainActivity : Activity() {
         }
         root.addView(voiceButton, buttonParams())
         root.addView(TextView(this).apply {
-            text = "روی دکمه بزن، فرمان را بگو و مکث کن؛ تشخیص گفتار پس از پایان صحبت خودکار تمام می‌شود."
+            text = "برای صحبت، دکمه را بزن و بعد از شنیدن صدای آماده‌بودن حرف بزن."
             textSize = 12f
             setTextColor(Color.rgb(164, 184, 198))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "یا دستور را به‌صورت متنی وارد کن"
+            text = "یا اینجا بنویس"
             textSize = 14f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
@@ -350,7 +391,7 @@ class MainActivity : Activity() {
         }
         root.addView(commandInput, fieldParams())
         commandButton = Button(this).apply {
-            text = "اجرای دستور متنی"
+            text = "ارسال"
             textSize = 16f
             isAllCaps = false
             backgroundTintList = ColorStateList.valueOf(Color.rgb(62, 186, 154))
@@ -359,7 +400,7 @@ class MainActivity : Activity() {
         }
         root.addView(commandButton, buttonParams())
         root.addView(TextView(this).apply {
-            text = "متن گفتار یا دستور متنی"
+            text = "متن فرمان تو"
             textSize = 13f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
@@ -377,7 +418,7 @@ class MainActivity : Activity() {
         }
         root.addView(transcriptView, fieldParams())
         root.addView(TextView(this).apply {
-            text = "پاسخ دستیار هوشمند"
+            text = "پاسخ سیا"
             textSize = 13f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
@@ -394,22 +435,14 @@ class MainActivity : Activity() {
             }
         }
         root.addView(assistantAnswerView, fieldParams())
-        root.addView(Button(this).apply {
-            text = "📞  تماس سریع با پدر"
-            textSize = 15f
-            isAllCaps = false
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(35, 46, 63))
-            setTextColor(Color.rgb(95, 202, 176))
-            setOnClickListener { placeFatherCall() }
-        }, buttonParams())
         root.addView(TextView(this).apply {
-            text = "فرمان‌های نمونه: «سیا، ساعت رو بگو»؛ «سیا، چراغ رو روشن کن»؛ «سیا، تلگرام رو باز کن»؛ «سیا، به [نام مخاطب] زنگ بزن». تشخیص گفتار در این نسخه با دکمه و در حالت فعال‌بودن برنامه انجام می‌شود."
+            text = "مثلاً بگو: «سیا، ساعت چنده؟»، «چراغ‌قوه رو روشن کن» یا «به علی زنگ بزن»."
             textSize = 12f
             setTextColor(Color.rgb(172, 186, 202))
         }, fieldParams())
         root = toolsContent
         root.addView(TextView(this).apply {
-            text = "ابزارهای دستگاه"
+            text = "ابزارهای کاربردی"
             textSize = 21f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
@@ -418,7 +451,7 @@ class MainActivity : Activity() {
         addCameraControls(root)
         addMediaControls(root)
         root.addView(Button(this).apply {
-            text = "مدیریت مدل‌های آفلاین · Whisper و LLM"
+            text = "مدل‌های آفلاین · Whisper و مدل‌های زبانی"
             isAllCaps = false
             backgroundTintList = ColorStateList.valueOf(Color.rgb(37, 52, 72))
             setTextColor(Color.rgb(232, 242, 250))
@@ -427,7 +460,7 @@ class MainActivity : Activity() {
             }
         }, buttonParams())
         root.addView(Button(this).apply {
-            text = "Open ChatGPT"
+            text = "بازکردن ChatGPT"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(27, 35, 50))
             setTextColor(Color.rgb(104, 196, 218))
             setOnClickListener {
@@ -436,7 +469,7 @@ class MainActivity : Activity() {
             }
         }, buttonParams())
         root.addView(Button(this).apply {
-            text = "Open browser"
+            text = "بازکردن مرورگر"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(27, 35, 50))
             setTextColor(Color.rgb(104, 196, 218))
             setOnClickListener {
@@ -463,17 +496,17 @@ class MainActivity : Activity() {
         root.addView(documentPreview, fieldParams())
         root = aiContent
         root.addView(TextView(this).apply {
-            text = "هوش مصنوعی و برنامه‌ریز"
+            text = "دستیار هوشمند"
             textSize = 21f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "برنامه‌ریز هوشمند · تبدیل درخواست به مراحل ساختاریافته"
+            text = "درخواستت را بگو؛ سیا آن را به یک برنامهٔ قابل بررسی تبدیل می‌کند."
             textSize = 17f
             setTextColor(Color.rgb(104, 196, 218))
         }, fieldParams())
         root.addView(TextView(this).apply {
-            text = "ارائه‌دهنده‌های رایگان · Gemini سپس OpenRouter"
+            text = "اتصال به مدل‌های هوش مصنوعی"
             textSize = 14f
             setTextColor(Color.rgb(232, 238, 248))
         }, fieldParams())
@@ -547,12 +580,12 @@ class MainActivity : Activity() {
         root.addView(executionVerifyButton, buttonParams())
         root = settingsContent
         root.addView(TextView(this).apply {
-            text = "اتصال به MR_SIAVASH_HUB_AI"
+            text = "اتصال به Hub"
             textSize = 19f
             setTextColor(Color.rgb(95, 202, 176))
         }, fieldParams())
         root.addView(Button(this).apply {
-            text = "Unpair locally"
+            text = "قطع اتصال این دستگاه"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(69, 38, 48))
             setTextColor(Color.rgb(255, 224, 231))
             setOnClickListener { view ->
@@ -589,6 +622,7 @@ class MainActivity : Activity() {
         }
         root.addView(status, fieldParams())
         voiceController = LocalVoiceController(this, ::setStatus, ::handleVoiceTranscript, ::finishVoiceUi, ::handleVoicePartialTranscript)
+        speechEnabledToggle.isChecked = voiceController.isSpeechEnabled()
         if (HubClient(store).isPaired()) {
             setStatus("Paired with Hub. Periodic heartbeat is scheduled.")
             scheduleHeartbeat()
@@ -607,24 +641,31 @@ class MainActivity : Activity() {
                     is Button -> {
                         if (view.tag == "navigation") continue
                         val label = view.text?.toString().orEmpty()
-                        val isPrimary = label.contains("🎙") || label.contains("ساخت برنامه") ||
+                        val isPrimary = label.contains("🎙") || label == "ارسال" || label.contains("ساخت برنامه") ||
                             label.contains("تأیید و اجرای") || label.contains("اجرا") ||
-                            label.contains("ذخیره امن") || label.contains("Pair with Hub")
+                            label.contains("ذخیره امن") || label.contains("اتصال به Hub")
                         val isDanger = label.contains("حذف کلید") || label.contains("Unpair")
+                        val accent = when {
+                            label.contains("مدل") || label.contains("Whisper") -> Color.rgb(151, 112, 220)
+                            label.contains("دوربین") || label.contains("عکس") -> Color.rgb(225, 143, 88)
+                            label.contains("اتصال") || label.contains("Hub") -> Color.rgb(74, 145, 210)
+                            label.contains("🎙") || label == "ارسال" -> Color.rgb(67, 174, 193)
+                            else -> Color.rgb(91, 126, 190)
+                        }
                         val top = when {
                             isDanger -> Color.rgb(100, 43, 54)
-                            isPrimary -> Color.rgb(61, 177, 149)
-                            else -> Color.rgb(32, 42, 59)
+                            isPrimary -> accent
+                            else -> Color.rgb(35, 43, 66)
                         }
                         val bottom = when {
                             isDanger -> Color.rgb(65, 34, 46)
-                            isPrimary -> Color.rgb(38, 132, 125)
-                            else -> Color.rgb(24, 31, 45)
+                            isPrimary -> Color.rgb(48, 82, 131)
+                            else -> Color.rgb(25, 32, 50)
                         }
                         view.background = GradientDrawable(
                             GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)
                         ).apply { cornerRadius = dp(18).toFloat() }
-                        view.setTextColor(if (isPrimary) Color.rgb(8, 20, 24) else Color.rgb(229, 237, 248))
+                        view.setTextColor(Color.rgb(238, 244, 255))
                         view.isAllCaps = false
                         view.textSize = if (label.contains("🎙")) 16f else 14f
                         view.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -1012,45 +1053,6 @@ class MainActivity : Activity() {
             voiceController.speak("عکس با موفقیت ذخیره شد.")
             return
         }
-        if (requestCode == fatherContactRequest) {
-            val selectedUri = if (resultCode == RESULT_OK) data?.data else null
-            if (selectedUri == null) {
-                pendingCallAfterContactSelection = false
-                pendingDirectCallAfterContactSelection = false
-                setStatus("انتخاب مخاطب لغو شد؛ تماسی برقرار نشد.")
-                return
-            }
-            val selected = runCatching {
-                contentResolver.query(
-                    selectedUri,
-                    arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
-                    null, null, null
-                )?.use { cursor ->
-                    if (!cursor.moveToFirst()) null else {
-                        val name = cursor.getString(0).orEmpty().ifBlank { "پدر" }
-                        val number = cursor.getString(1).orEmpty().filter { it.isDigit() || it == '+' }
-                        if (number.length !in 3..20) null else name to number
-                    }
-                }
-            }.getOrNull()
-            if (selected == null) {
-                pendingCallAfterContactSelection = false
-                pendingDirectCallAfterContactSelection = false
-                setStatus("شمارهٔ معتبر از مخاطب انتخاب‌شده دریافت نشد.")
-                return
-            }
-            store.saveFatherContact(selected.first, selected.second)
-            if (::fatherContactStatus.isInitialized) fatherContactStatus.text = fatherContactSummary()
-            val shouldCall = pendingCallAfterContactSelection
-            val directCall = pendingDirectCallAfterContactSelection
-            pendingCallAfterContactSelection = false
-            pendingDirectCallAfterContactSelection = false
-            setStatus("مخاطب پدر به‌صورت رمزگذاری‌شده ذخیره شد.")
-            if (shouldCall) {
-                if (directCall) placeFatherCallFromExplicitCommand() else placeFatherCall()
-            }
-            return
-        }
         if (requestCode == executionDocumentRequest) {
             handlePlanDocumentResult(resultCode, data)
             return
@@ -1359,12 +1361,7 @@ class MainActivity : Activity() {
         }
 
         if (alias == "call_father") {
-            runCatching { placeFatherCallFromExplicitCommand() }
-                .onFailure {
-                    val message = "برقراری تماس ناموفق بود: " + (it.message ?: "خطای نامشخص")
-                    setStatus(message)
-                    voiceController.speak(message)
-                }
+            requestContactCall("پدر")
             resetCommandButton()
             return
         }
@@ -1465,82 +1462,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-    }
-
-    private fun chooseFatherContact(
-        forImmediateCall: Boolean = false,
-        directCall: Boolean = false
-    ) {
-        pendingCallAfterContactSelection = forImmediateCall
-        pendingDirectCallAfterContactSelection = directCall
-        val picker = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
-        runCatching { startActivityForResult(picker, fatherContactRequest) }
-            .onFailure {
-                pendingCallAfterContactSelection = false
-                pendingDirectCallAfterContactSelection = false
-                setStatus("انتخاب‌گر مخاطبین در این دستگاه در دسترس نیست.")
-            }
-    }
-
-    private fun fatherContactSummary(): String {
-        val name = store.fatherContactName()
-        return if (name.isBlank()) {
-            "مخاطب پدر هنوز انتخاب نشده است. یک‌بار از فهرست مخاطبین انتخابش کن."
-        } else {
-            "مخاطب تماس سریع: $name  ·  شماره در حافظهٔ رمزگذاری‌شده نگهداری می‌شود."
-        }
-    }
-
-    /**
-     * A typed command submitted with the Execute button, or an exact final transcript
-     * from the foreground one-shot microphone session, is the user's explicit call intent.
-     * Android still controls the first-time CALL_PHONE runtime permission.
-     */
-    private fun placeFatherCallFromExplicitCommand() {
-        val number = store.fatherContactPhone()
-        if (number.isBlank()) {
-            val message = "مخاطب پدر هنوز انتخاب نشده است؛ ابتدا او را از مخاطبین انتخاب کن."
-            setStatus(message)
-            voiceController.speak(message)
-            chooseFatherContact(forImmediateCall = true, directCall = true)
-            return
-        }
-
-        val actionId = java.util.UUID.randomUUID().toString()
-        val decision = CapabilityCatalog.evaluate(
-            CapabilityId.CALL_INITIATE,
-            ActionEffect.EXTERNAL_COMMUNICATION,
-            ActionContext(
-                actionId = actionId,
-                appInForeground = activityInForeground,
-                confirmedActionIds = setOf(actionId)
-            )
-        )
-        if (!decision.allowed) {
-            val message = "سیاست امنیتی تماس را نپذیرفت: " + decision.reason
-            setStatus(message)
-            voiceController.speak(message)
-            return
-        }
-        requestCallPermissionAndPlace(number)
-    }
-
-    /** The manual quick-call button keeps a separate recipient confirmation dialog. */
-    private fun placeFatherCall() {
-        val number = store.fatherContactPhone()
-        if (number.isBlank()) {
-            setStatus("برای تماس مستقیم، ابتدا مخاطب پدر را انتخاب کن.")
-            voiceController.speak("مخاطب پدر هنوز انتخاب نشده. لطفاً یک‌بار آن را انتخاب کن.")
-            chooseFatherContact(forImmediateCall = true)
-            return
-        }
-        val contactName = store.fatherContactName().ifBlank { "پدر" }
-        AlertDialog.Builder(this)
-            .setTitle("تأیید تماس")
-            .setMessage("آیا می‌خواهی همین حالا با $contactName تماس بگیری؟")
-            .setNegativeButton("انصراف", null)
-            .setPositiveButton("تماس") { _, _ -> requestCallPermissionAndPlace(number) }
-            .show()
     }
 
     private fun requestCallPermissionAndPlace(
@@ -2589,7 +2510,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         activityInForeground = true
-        if (::fatherContactStatus.isInitialized) fatherContactStatus.text = fatherContactSummary()
         refreshAccessStatus()
         runCatching { ReminderManager(this).rescheduleAfterBoot() }
             .onFailure { setStatus("بازیابی یادآوری‌ها انجام نشد: " + (it.message ?: "خطای نامشخص")) }
