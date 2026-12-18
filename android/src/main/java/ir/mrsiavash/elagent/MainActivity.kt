@@ -4,6 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.content.ContentValues
 import android.content.ClipData
 import android.graphics.BitmapFactory
@@ -1496,6 +1500,31 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun renderAssistantConversation() {
+        val content = visibleAssistantTurns.joinToString("\n\n──────────\n\n")
+        val styled = SpannableStringBuilder(content)
+        Regex("(?m)^شما$").findAll(content).forEach { match ->
+            styled.setSpan(
+                ForegroundColorSpan(Color.rgb(67, 174, 193)),
+                match.range.first,
+                match.range.last + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(StyleSpan(Typeface.BOLD), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        Regex("(?m)^سیا$").findAll(content).forEach { match ->
+            styled.setSpan(
+                ForegroundColorSpan(Color.rgb(190, 160, 255)),
+                match.range.first,
+                match.range.last + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            styled.setSpan(StyleSpan(Typeface.BOLD), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        assistantAnswerView.text = styled
+    }
+
     private fun askAssistant(question: String) {
         if (question.isBlank() || question.length > FreeAssistantAnswerRouter.MAX_QUESTION_CHARS) {
             val message = "پرسش خالی است یا بیش از حد طولانی است."
@@ -1515,7 +1544,7 @@ class MainActivity : Activity() {
                 result.onSuccess { routed ->
                     visibleAssistantTurns += "شما\n$question\n\nسیا\n${routed.text}"
                     while (visibleAssistantTurns.size > 6) visibleAssistantTurns.removeAt(0)
-                    assistantAnswerView.text = visibleAssistantTurns.joinToString("\n\n──────────\n\n")
+                    renderAssistantConversation()
                     val message = "پاسخ آماده است."
                     setStatus(message)
                     voiceController.speak(routed.text)
