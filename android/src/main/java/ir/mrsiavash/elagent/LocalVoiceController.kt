@@ -338,7 +338,8 @@ class LocalVoiceController(
     fun setSpeechEnabled(enabled: Boolean) = speechEngine.setEnabled(enabled)
     fun setSpeechSpeed(speed: Float) = speechEngine.setSpeed(speed)
     fun setSpeechVolume(volume: Float) = speechEngine.setVolume(volume)
-    fun setSpeechVolume(volume: Float) = speechEngine.setVolume(volume)
+    fun speechSpeed(): Float = speechEngine.currentSpeed()
+    fun speechVolume(): Float = speechEngine.currentVolume()
     fun isSpeechEnabled(): Boolean = speechEngine.isEnabled()
 
     override fun onReadyForSpeech(params: android.os.Bundle?) = onStatus("میکروفون فعال است؛ فرمان را بگو.")
