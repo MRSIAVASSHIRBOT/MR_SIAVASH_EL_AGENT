@@ -97,13 +97,13 @@ Tap **قطع اتصال این دستگاه** to erase the stored Hub credential
 - Tiny-Ava v2 and the Persian G2P model are bundled in the APK. Persian and English replies are synthesized locally through ONNX Runtime; a Persian system TTS voice is not required.
 - Persian voice is enabled by default. Choose **پریسا** or **مانا** in Settings. Speed, volume, pause, resume, stop, and enable/disable controls are available.
 - The model is loaded the first time speech is played to reduce startup memory use. The first spoken response may take longer while the model initializes.
-- Speech synthesis does not upload text or audio. Online Q&A is separate: typed questions are sent to the configured provider, while raw microphone audio is not sent.
+- Speech synthesis does not upload text or audio. Online Q&A is separate: typed questions or locally generated speech transcripts are sent to the configured provider, while raw microphone audio is not sent.
 - Voice-model attribution and license notices are available in Settings → **دربارهٔ صدا و مجوزها** and in THIRD_PARTY_NOTICES.md.
 
 **Contact calls**
 - Say a contact's name in an explicit call command. EL_AGENT searches the on-device contacts list after Android grants READ_CONTACTS.
 - If multiple contacts or numbers match, choose the intended entry. Android's CALL_PHONE permission is required before a call can be placed.
-- There is no fixed "father contact" setup button; contact lookup is based on the name in the command.
+- No saved quick-contact setup is required; contact lookup is based on the name in the command.
 
 ## Current limitations
 This is an Android companion preview, not full Android remote-control. Screenshot capture requires a separate Android MediaProjection consent flow and foreground service, so it is not enabled. The manual foreground-only Hub app.launch consumer was merged in PR #25 on 2026-11-23 and is present on current main. It has not yet passed live Hub Staging or physical-device acceptance. The app does not perform arbitrary shell commands, hidden monitoring, unrestricted file access, or background UI interaction.
