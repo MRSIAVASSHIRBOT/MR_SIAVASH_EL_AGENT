@@ -56,7 +56,7 @@ object VoiceIntentResolver {
         "^(?:امروز چه روزیه|امروز چند\\s*شنبه(?: است| هست| هستش)?|روز هفته چیه|امروز چه روزی است|what day is it|what day is today)$"
     )
     private val googleSearchRequest = Regex("^(?:گوگل|google)(?: را)? (?:سرچ کن|جستجو کن|باز کن|برو)$")
-    private val readPageRequest = Regex("^(?:صفحه را بخوان|این صفحه را بخوان|متن صفحه را بخوان|محتوای صفحه را بخوان|صفحه را برایم بخوان|read page|read this page)$")
+    private val readPageRequest = Regex("^(?:صفحه را (?:بخوان|بخون)|این صفحه را (?:بخوان|بخون)|متن صفحه را (?:بخوان|بخون)|محتوای صفحه را (?:بخوان|بخون)|صفحه را برایم (?:بخوان|بخون)|read page|read this page)$")
     private val batteryRequest = Regex(
         "^(?:باتری چقدره|شارژ باتری چقدره|درصد باتری|وضعیت باتری|باتری چند درصده|battery level|battery percentage)$"
     )
