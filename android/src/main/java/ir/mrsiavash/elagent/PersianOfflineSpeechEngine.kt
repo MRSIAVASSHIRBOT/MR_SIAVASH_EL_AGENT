@@ -18,6 +18,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
 
 internal enum class PersianVoiceChoice(val onnxId: Long, val label: String) {
     PARISA(0L, "پریسا"),
@@ -38,6 +39,7 @@ internal class PersianOfflineSpeechEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
     private val activeTrack = AtomicReference<AudioTrack?>(null)
+    private val utteranceGeneration = AtomicLong(0L)
     private val modelLock = Any()
 
     @Volatile private var closed = false
@@ -86,15 +88,16 @@ internal class PersianOfflineSpeechEngine(
     fun speak(text: String) {
         val safeText = normalizeForSpeech(text)
         if (!enabled || closed || safeText.isBlank()) return
+        val generation = utteranceGeneration.get()
         if (worker.queue.size >= MAX_QUEUED_UTTERANCES) worker.queue.poll()
         worker.execute {
-            if (closed || !enabled) return@execute
+            if (!isCurrent(generation)) return@execute
             try {
                 if (ttsSession == null) postStatus("در حال آماده‌سازی صدای فارسی آفلاین…")
-                val audio = synthesize(safeText)
-                if (audio.isNotEmpty() && !closed && enabled) play(audio)
+                val audio = synthesize(safeText, generation)
+                if (audio.isNotEmpty() && isCurrent(generation)) play(audio, generation)
             } catch (error: Exception) {
-                if (!closed && enabled) {
+                if (isCurrent(generation)) {
                     postStatus("پخش صدای داخلی ناموفق بود؛ پاسخ متنی همچنان در دسترس است. " +
                         (error.message?.take(140) ?: "خطای نامشخص"))
                 }
@@ -170,7 +173,7 @@ internal class PersianOfflineSpeechEngine(
         return directory
     }
 
-    private fun synthesize(text: String): FloatArray = synchronized(modelLock) {
+    private fun synthesize(text: String, generation: Long): FloatArray = synchronized(modelLock) {
         ensureLoaded()
         val spans = LanguageSpanSplitter.split(text, defaultLang = LanguageSpanSplitter.Lang.FA)
         if (spans.isEmpty()) return FloatArray(0)
@@ -178,9 +181,9 @@ internal class PersianOfflineSpeechEngine(
         val silence = FloatArray((SAMPLE_RATE * INTER_SPAN_SILENCE_SECONDS).toInt())
 
         for ((index, span) in spans.withIndex()) {
-            if (closed || Thread.currentThread().isInterrupted) return FloatArray(0)
+            if (!isCurrent(generation)) return FloatArray(0)
             val audio = when (span.lang) {
-                LanguageSpanSplitter.Lang.FA -> synthesizePersian(span.text)
+                LanguageSpanSplitter.Lang.FA -> synthesizePersian(span.text, generation)
                 LanguageSpanSplitter.Lang.EN -> {
                     val tokens = englishPhonemizer?.phonemize(span.text)
                     if (tokens == null || tokens.tokenIds.size > MAX_TOKENS) FloatArray(0)
@@ -203,7 +206,7 @@ internal class PersianOfflineSpeechEngine(
         }
     }
 
-    private fun synthesizePersian(rawText: String): FloatArray {
+    private fun synthesizePersian(rawText: String, generation: Long): FloatArray {
         val normalized = PersianTextNormalizer.normalize(
             text = rawText,
             convertNumbers = true,
@@ -213,7 +216,7 @@ internal class PersianOfflineSpeechEngine(
         val sentences = PersianTextNormalizer.splitSentences(normalized).ifEmpty { listOf(normalized) }
         val outputs = mutableListOf<FloatArray>()
         for (sentence in sentences) {
-            if (closed || Thread.currentThread().isInterrupted) return FloatArray(0)
+            if (!isCurrent(generation)) return FloatArray(0)
             val marked = PersianTextNormalizer.ensureTerminalMark(sentence)
             val chunks = PersianPhonemeMapper.splitPunctChunks(marked)
             val assembled = mutableListOf<Pair<Boolean, Any>>()
@@ -221,7 +224,7 @@ internal class PersianOfflineSpeechEngine(
                 if (isPunctuation) {
                     assembled += true to piece
                 } else {
-                    val repr1 = runG2pClause(piece)
+                    val repr1 = runG2pClause(piece, generation)
                     if (repr1.isNotBlank()) {
                         assembled += false to PersianPhonemeMapper.repr1ToWords(repr1)
                     }
@@ -229,6 +232,7 @@ internal class PersianOfflineSpeechEngine(
             }
             val tokens = PersianPhonemeMapper.buildTokenSequence(assembled) ?: continue
             if (tokens.tokenIds.size > MAX_TOKENS) continue
+            if (!isCurrent(generation)) return FloatArray(0)
             val generated = runTtsOnnx(tokens.tokenIds, tokens.stressIds, voice.onnxId, speed)
             if (generated.isNotEmpty()) outputs += generated
         }
@@ -244,7 +248,7 @@ internal class PersianOfflineSpeechEngine(
     }
 
     /** ByT5 G2P: Persian text clause -> Tiny-Ava Repr. 1 ASCII phonemes. */
-    private fun runG2pClause(clause: String): String {
+    private fun runG2pClause(clause: String, generation: Long): String {
         require(clause.length <= MAX_G2P_INPUT_CHARS) { "بخش فارسی برای تبدیل واج بیش از حد طولانی است." }
         val env = ortEnv ?: error("موتور گفتار آماده نیست.")
         val encoder = g2pEncoder ?: error("مدل G2P بارگذاری نشده است.")
@@ -263,7 +267,7 @@ internal class PersianOfflineSpeechEngine(
         val decoderIds = arrayListOf(0)
         try {
             for (step in 0 until MAX_G2P_LEN) {
-                if (closed || Thread.currentThread().isInterrupted) break
+                if (!isCurrent(generation)) break
                 val decoderInput = LongArray(decoderIds.size) { decoderIds[it].toLong() }
                 val decoderTensor = OnnxTensor.createTensor(
                     env,
@@ -347,8 +351,8 @@ internal class PersianOfflineSpeechEngine(
         }
     }
 
-    private fun play(samples: FloatArray) {
-        if (samples.isEmpty() || closed || !enabled) return
+    private fun play(samples: FloatArray, generation: Long) {
+        if (samples.isEmpty() || !isCurrent(generation)) return
         val minimum = AudioTrack.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_OUT_MONO,
@@ -378,9 +382,9 @@ internal class PersianOfflineSpeechEngine(
             track.play()
             val chunk = ShortArray(2048)
             var offset = 0
-            while (offset < samples.size && !closed && enabled && activeTrack.get() === track) {
-                while (paused && !closed && enabled && activeTrack.get() === track) Thread.sleep(40)
-                if (closed || !enabled || activeTrack.get() !== track) break
+            while (offset < samples.size && isCurrent(generation) && activeTrack.get() === track) {
+                while (paused && isCurrent(generation) && activeTrack.get() === track) Thread.sleep(40)
+                if (!isCurrent(generation) || activeTrack.get() !== track) break
                 val count = minOf(chunk.size, samples.size - offset)
                 for (i in 0 until count) {
                     chunk[i] = (samples[offset + i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
@@ -408,6 +412,7 @@ internal class PersianOfflineSpeechEngine(
     }
 
     fun stop() {
+        utteranceGeneration.incrementAndGet()
         paused = false
         worker.queue.clear()
         activeTrack.getAndSet(null)?.let { track ->
@@ -421,6 +426,7 @@ internal class PersianOfflineSpeechEngine(
     fun close() {
         if (closed) return
         closed = true
+        utteranceGeneration.incrementAndGet()
         stop()
         worker.shutdownNow()
         runCatching { worker.awaitTermination(5, TimeUnit.SECONDS) }
@@ -434,6 +440,9 @@ internal class PersianOfflineSpeechEngine(
             englishPhonemizer = null
         }
     }
+
+    private fun isCurrent(generation: Long): Boolean =
+        !closed && enabled && generation == utteranceGeneration.get() && !Thread.currentThread().isInterrupted
 
     private fun normalizeForSpeech(value: String): String = value
         .replace(Regex("(?i)https?://\\S+"), "پیوند")
