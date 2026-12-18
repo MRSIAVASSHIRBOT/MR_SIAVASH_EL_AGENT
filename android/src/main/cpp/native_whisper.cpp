@@ -71,7 +71,7 @@ Java_ir_mrsiavash_elagent_NativeWhisperRuntime_nativeTranscribe(
     params.no_speech_thold = 0.60f;
     params.temperature = 0.0f;
     params.temperature_inc = 0.0f;
-    params.initial_prompt = "Persian conversational speech.";
+    params.initial_prompt = "این یک گفتار محاوره‌ای فارسی به زبان فارسی ایران است.";
     params.max_tokens = 128;
 
     const int result = whisper_full(whisper_model, params, samples, static_cast<int>(count));
