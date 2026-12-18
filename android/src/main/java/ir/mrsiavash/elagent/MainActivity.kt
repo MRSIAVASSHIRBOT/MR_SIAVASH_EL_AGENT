@@ -273,6 +273,11 @@ class MainActivity : Activity() {
             textSize = 11f
             setTextColor(Color.rgb(165, 177, 201))
         }, fieldParams())
+        root.addView(Button(this).apply {
+            text = "دربارهٔ صدا و مجوزها"
+            isAllCaps = false
+            setOnClickListener { showThirdPartyNotices() }
+        }, buttonParams())
         root.addView(TextView(this).apply {
             text = "سرعت گفتار"
             textSize = 13f
@@ -2511,6 +2516,26 @@ class MainActivity : Activity() {
             "browser" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")))
             else -> throw IllegalArgumentException("Unsupported Android app alias.")
         }
+    }
+
+
+    private fun showThirdPartyNotices() {
+        val noticeText = runCatching {
+            assets.open("licenses/THIRD_PARTY_NOTICES.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrElse { "اطلاعات مجوزها در دسترس نیست." }
+        val content = TextView(this).apply {
+            text = noticeText
+            textSize = 13f
+            setTextColor(Color.rgb(232, 238, 248))
+            setPadding(20, 12, 20, 12)
+            setTextIsSelectable(true)
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        AlertDialog.Builder(this)
+            .setTitle("سازندگان و مجوزهای نرم‌افزار")
+            .setView(scroll)
+            .setPositiveButton("بستن", null)
+            .show()
     }
 
     private fun addFreeProviderKeyEditor(root: LinearLayout, providerId: String, providerLabel: String) {
