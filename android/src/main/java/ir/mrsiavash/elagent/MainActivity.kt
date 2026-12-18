@@ -1312,13 +1312,16 @@ class MainActivity : Activity() {
         if (requestCode == callPhoneRequest) {
             val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
             val shouldCall = pendingCallAfterPermission
-            val number = pendingCallNumber ?: store.fatherContactPhone()
-            val name = pendingCallName ?: store.fatherContactName().ifBlank { "پدر" }
+            val number = pendingCallNumber
+            val name = pendingCallName ?: "مخاطب"
             pendingCallAfterPermission = false
             pendingCallNumber = null
             pendingCallName = null
-            if (granted && shouldCall) executePhoneCall(number, name)
-            else if (!granted) {
+            if (granted && shouldCall && !number.isNullOrBlank()) executePhoneCall(number, name)
+            else if (granted && shouldCall) {
+                setStatus("شمارهٔ مخاطب پیدا نشد؛ تماسی برقرار نشد.")
+                voiceController.speak("شمارهٔ مخاطب پیدا نشد.")
+            } else if (!granted) {
                 setStatus("مجوز تماس تلفنی صادر نشد؛ هیچ تماسی برقرار نشد.")
                 voiceController.speak("مجوز تماس تلفنی صادر نشد.")
             }
@@ -1614,7 +1617,7 @@ class MainActivity : Activity() {
 
     private fun requestCallPermissionAndPlace(
         number: String,
-        contactName: String = store.fatherContactName().ifBlank { "پدر" }
+        contactName: String = "مخاطب"
     ) {
         if (number.isBlank()) {
             setStatus("شمارهٔ مخاطب در دسترس نیست؛ تماسی برقرار نشد.")
@@ -1643,10 +1646,6 @@ class MainActivity : Activity() {
             return
         }
         executePhoneCall(number, contactName)
-    }
-
-    private fun executeFatherCall(number: String = store.fatherContactPhone()) {
-        executePhoneCall(number, store.fatherContactName().ifBlank { "پدر" })
     }
 
     private fun executePhoneCall(number: String, contactName: String) {
