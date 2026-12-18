@@ -156,4 +156,12 @@ class VoiceIntentResolverTest {
         assertEquals(null, VoiceIntentResolver.resolve("browser is useful"))
         assertEquals(null, VoiceIntentResolver.resolve("   "))
     }
+
+    @Test fun resolvesGoogleSearchAndPageReadingCommands() {
+        assertEquals("google_search", VoiceIntentResolver.resolve("سیا گوگل رو سرچ کن"))
+        assertEquals("google_search", VoiceIntentResolver.resolve("سیا گوگل را جستجو کن"))
+        assertEquals("read_page", VoiceIntentResolver.resolve("سیا صفحه رو بخون"))
+        assertEquals("read_page", VoiceIntentResolver.resolve("سیا این صفحه را بخوان"))
+        assertEquals(null, VoiceIntentResolver.resolve("صفحه را بخوان"))
+    }
 }
