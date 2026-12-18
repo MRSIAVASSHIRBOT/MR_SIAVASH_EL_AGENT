@@ -26,8 +26,27 @@ class AssistantAnswerRouterTest {
         assertEquals("پایتون یک زبان برنامه‌نویسی است.", result.text)
         assertEquals(FreeProviderId.GEMINI, result.provider)
         assertEquals("test-model", result.model)
-        assertTrue(provider.systemPromptSeen!!.contains("question-answering"))
+        assertTrue(provider.systemPromptSeen!!.contains("You are Sia"))
+        assertTrue(provider.systemPromptSeen!!.contains("Never output shell commands"))
         assertTrue(provider.userPromptSeen!!.contains("پایتون چیه"))
+    }
+
+    @Test fun keepsOnlyShortInMemoryContextForFollowUpQuestions() {
+        var count = 0
+        val provider = FakeProvider(FreeProviderId.GEMINI) {
+            count++
+            if (count == 1) "پایتون زبان برنامه‌نویسی است." else "برای شروع، متغیرها را یاد بگیر."
+        }
+        val router = FreeAssistantAnswerRouter(providersOverride = listOf(provider))
+
+        router.answer("پایتون چیه")
+        router.answer("از کجا شروع کنم؟")
+        assertTrue(provider.userPromptSeen!!.contains("کاربر: پایتون چیه"))
+        assertTrue(provider.userPromptSeen!!.contains("سیا: پایتون زبان برنامه‌نویسی است."))
+
+        router.clearConversation()
+        router.answer("از کجا شروع کنم؟")
+        assertFalse(provider.userPromptSeen!!.contains("پایتون چیه"))
     }
 
     @Test fun fallsBackWhenFirstProviderFails() {
