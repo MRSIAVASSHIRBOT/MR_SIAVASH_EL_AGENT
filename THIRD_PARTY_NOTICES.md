@@ -1,14 +1,14 @@
 THIRD-PARTY NOTICES — EL_AGENT Android Preview 0.9.0
 
 1) Tiny-Ava v2 speech model weights
-- Author/attribution: "Powered by tiny-ava (Mehdi Allahyari / OncillaAI)".
+- Required attribution: "Powered by tiny-ava (Mehdi Allahyari / OncillaAI)".
 - License: Creative Commons Attribution 4.0 International (CC BY 4.0).
 - Source: https://huggingface.co/mehdi-hf/tiny-ava
 - The model weights are bundled unmodified. EL_AGENT integrates the model through ONNX Runtime.
 - License text: https://creativecommons.org/licenses/by/4.0/
 
 2) Tiny-Ava Android frontend code
-- Source: https://github.com/mallah yari/tiny-ava
+- Source: https://github.com/mallahyari/tiny-ava
 - License: Apache License 2.0.
 - Adapted frontend components are included in PersianPhonemeMapper.kt, PersianTextNormalizer.kt, LanguageSpanSplitter.kt, and EnglishPhonemizer.kt.
 - The Apache 2.0 license is bundled as TINY_AVA_APACHE_2.0.txt.
