@@ -1042,7 +1042,7 @@ class MainActivity : Activity() {
                         detail = "فایل انتخاب‌شده فقط روی دستگاه پیش‌نمایش شد."
                     )
                     persistExecutionSession()
-                    setStatus("فایل به‌صورت محلی پیش‌نمایش شد و به Cloud ارسال نشد.")
+                    setStatus("فایل فقط روی گوشی پیش‌نمایش شد و به فضای ابری ارسال نشد.")
                 }.onFailure { error ->
                     session.markFailed(stepId, error.message ?: "Local document preview failed.")
                     persistExecutionSession()
@@ -1303,8 +1303,8 @@ class MainActivity : Activity() {
 
     private fun beginVoice() {
         voiceActive = voiceController.start()
-        voiceButton.text = if (voiceActive) "توقف فرمان صوتی" else "🎙  دریافت دستور صوتی"
-        if (!voiceActive) setStatus("تشخیص گفتار محلی در دسترس نیست؛ هیچ صدایی به Cloud ارسال نشد.")
+        voiceButton.text = if (voiceActive) "توقف فرمان صوتی" else "🎙  صحبت با سیا"
+        if (!voiceActive) setStatus("تشخیص گفتار محلی در دسترس نیست؛ صدای خامی به سرویس آنلاین فرستاده نشد.")
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -1455,7 +1455,7 @@ class MainActivity : Activity() {
                 askAssistant(transcript)
             } else {
                 if (::plannerRequest.isInitialized) plannerRequest.setText(transcript)
-                val message = "این عبارت فرمان مستقیم دستگاه نیست. برای پاسخ هوشمند، کلید Gemini یا OpenRouter را در بخش هوش مصنوعی ذخیره کن؛ هیچ عملیات ناشناخته‌ای اجرا نشد."
+                val message = "برای پاسخ به این پرسش، دستیار آنلاین را در بخش هوش مصنوعی وصل کن. هیچ فرمانی اجرا نشد."
                 setStatus(message)
                 voiceController.speak(message)
                 resetCommandButton()
@@ -1581,8 +1581,10 @@ class MainActivity : Activity() {
         if (question.isBlank() || question.length > FreeAssistantAnswerRouter.MAX_QUESTION_CHARS) {
             val message = "پرسش خالی است یا بیش از حد طولانی است."
             setStatus(message)
+            if (::aiConversationView.isInitialized) aiConversationView.text = message
             voiceController.speak(message)
             resetCommandButton()
+            if (::aiQuestionButton.isInitialized) aiQuestionButton.isEnabled = true
             return
         }
         assistantAnswerView.text = "دارم بررسی می‌کنم…"
