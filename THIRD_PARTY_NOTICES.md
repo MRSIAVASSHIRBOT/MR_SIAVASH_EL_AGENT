@@ -10,7 +10,7 @@ THIRD-PARTY NOTICES — EL_AGENT Android Preview 0.9.0
 2) Tiny-Ava Android frontend code
 - Source: https://github.com/mallahyari/tiny-ava
 - License: Apache License 2.0.
-- Adapted frontend components are included in PersianPhonemeMapper.kt, PersianTextNormalizer.kt, LanguageSpanSplitter.kt, and EnglishPhonemizer.kt.
+- Adapted frontend components are included in PersianPhonemeMapper.kt, PersianTextNormalizer.kt, PersianKeyboardPhonemes.kt, LanguageSpanSplitter.kt, and EnglishPhonemizer.kt.
 - The Apache 2.0 license is bundled as TINY_AVA_APACHE_2.0.txt.
 
 3) Persian G2P Tiny model
