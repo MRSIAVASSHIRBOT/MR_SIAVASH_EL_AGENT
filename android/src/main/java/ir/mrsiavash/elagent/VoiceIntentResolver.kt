@@ -143,8 +143,8 @@ object VoiceIntentResolver {
             dateRequest.matches(command) -> "date"
             weekdayRequest.matches(command) -> "weekday"
             batteryRequest.matches(command) -> "battery"
-            googleSearchRequest.matches(command) -> "google_search"
-            readPageRequest.matches(command) -> "read_page"
+            hasWakeWord(transcript) && googleSearchRequest.matches(command) -> "google_search"
+            hasWakeWord(transcript) && readPageRequest.matches(command) -> "read_page"
             else -> null
         }
     }
