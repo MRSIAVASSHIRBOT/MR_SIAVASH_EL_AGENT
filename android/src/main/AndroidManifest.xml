@@ -59,6 +59,9 @@
             </intent-filter>
         </receiver>
         <activity
+            android:name=".BrowserActivity"
+            android:exported="false" />
+        <activity
             android:name=".OfflineModelsActivity"
             android:exported="false" />
         <activity
