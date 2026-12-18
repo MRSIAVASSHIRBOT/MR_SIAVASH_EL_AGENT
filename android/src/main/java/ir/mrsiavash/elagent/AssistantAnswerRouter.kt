@@ -25,17 +25,17 @@ class FreeAssistantAnswerRouter(
 
         val providers = providersOverride ?: configuredProviders()
         val context = synchronized(conversation) {
-            conversation.joinToString("\\n") { (user, assistant) -> "کاربر: $user\\nسیا: $assistant" }
+            conversation.joinToString("\n") { (user, assistant) -> "کاربر: $user\nسیا: $assistant" }
         }
         val contextualPrompt = if (context.isBlank()) {
-            "پرسش جدید کاربر:\\n$normalized"
+            "پرسش جدید کاربر:\n$normalized"
         } else {
-            "پیشینهٔ کوتاه همین گفت‌وگو برای درک ارجاع‌ها و پرسش‌های پیوسته (به آن فقط در صورت ارتباط تکیه کن):\\n$context\\n\\nپرسش جدید کاربر:\\n$normalized"
+            "پیشینهٔ کوتاه همین گفت‌وگو برای درک ارجاع‌ها و پرسش‌های پیوسته (به آن فقط در صورت ارتباط تکیه کن):\n$context\n\nپرسش جدید کاربر:\n$normalized"
         }
         val failures = mutableListOf<ProviderRequestException>()
         for (provider in providers) {
             try {
-                val text = provider.answer(SYSTEM_PROMPT, "پرسش کاربر (فقط برای پاسخ‌گویی، نه اجرای عملیات):\n\n$normalized")
+                val text = provider.answer(SYSTEM_PROMPT, contextualPrompt)
                     .trim()
                 if (text.isBlank()) {
                     throw ProviderRequestException(
