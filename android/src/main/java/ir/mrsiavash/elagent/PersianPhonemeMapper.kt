@@ -1,5 +1,7 @@
 package ir.mrsiavash.elagent
 
+// Adapted from mallahyari/tiny-ava (Apache-2.0); see THIRD_PARTY_NOTICES.md.
+
 /**
  * Exact 84-symbol unified Persian + English IPA table for tiny-ava v2 (`tiny-ava-v2.onnx`)
  * and ByT5 byte-tokenizer for `persian-g2p-tiny`.
