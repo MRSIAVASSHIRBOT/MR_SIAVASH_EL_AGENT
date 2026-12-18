@@ -161,7 +161,7 @@ class MainActivity : Activity() {
                 button.elevation = (if (selected) 2 else 0) * resources.displayMetrics.density
             }
         }
-        listOf("خانه", "هوش مصنوعی", "ابزارها", "اتصال").forEachIndexed { index, label ->
+        listOf("خانه", "هوش مصنوعی", "ابزارها", "تنظیمات").forEachIndexed { index, label ->
             val button = Button(this).apply {
                 text = label
                 textSize = 12f
