@@ -338,6 +338,8 @@ class LocalVoiceController(
     fun setSpeechEnabled(enabled: Boolean) = speechEngine.setEnabled(enabled)
     fun setSpeechSpeed(speed: Float) = speechEngine.setSpeed(speed)
     fun setSpeechVolume(volume: Float) = speechEngine.setVolume(volume)
+    fun cyclePersianVoice(): String = speechEngine.cycleVoice()
+    fun currentPersianVoiceLabel(): String = speechEngine.currentVoiceLabel()
     fun speechSpeed(): Float = speechEngine.currentSpeed()
     fun speechVolume(): Float = speechEngine.currentVolume()
     fun isSpeechEnabled(): Boolean = speechEngine.isEnabled()
