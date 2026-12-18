@@ -239,6 +239,21 @@ class MainActivity : Activity() {
             }
         }
         root.addView(speechEnabledToggle, fieldParams())
+        val speechVoiceButton = Button(this).apply {
+            text = "انتخاب صدای فارسی"
+            isAllCaps = false
+            setOnClickListener {
+                val selected = voiceController.cyclePersianVoice()
+                text = "صدای فارسی: $selected"
+                voiceController.speak("صدای فارسی $selected انتخاب شد.")
+            }
+        }
+        root.addView(speechVoiceButton, buttonParams())
+        root.addView(TextView(this).apply {
+            text = "موتور آفلاین Tiny-Ava · ساخته‌شده برای فارسی و انگلیسی. انتساب مدل: Mehdi Allahyari / OncillaAI."
+            textSize = 11f
+            setTextColor(Color.rgb(165, 177, 201))
+        }, fieldParams())
         root.addView(TextView(this).apply {
             text = "سرعت گفتار"
             textSize = 13f
@@ -636,6 +651,7 @@ class MainActivity : Activity() {
         root.addView(status, fieldParams())
         voiceController = LocalVoiceController(this, ::setStatus, ::handleVoiceTranscript, ::finishVoiceUi, ::handleVoicePartialTranscript)
         speechEnabledToggle.isChecked = voiceController.isSpeechEnabled()
+        speechVoiceButton.text = "صدای فارسی: " + voiceController.currentPersianVoiceLabel()
         speechSpeed.progress = ((voiceController.speechSpeed() - 0.75f) * 100f).toInt().coerceIn(0, 50)
         speechVolume.progress = (voiceController.speechVolume() * 100f).toInt().coerceIn(0, 100)
         if (HubClient(store).isPaired()) {
