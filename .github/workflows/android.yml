@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    branches: [main]
+    branches: [main, feat/android-premium-voice-ui-20261218]
     paths:
       - "android/**"
       - "*.gradle.kts"
