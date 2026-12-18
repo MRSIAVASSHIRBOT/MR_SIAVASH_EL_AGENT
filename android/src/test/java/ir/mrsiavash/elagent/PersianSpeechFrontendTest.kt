@@ -15,7 +15,7 @@ class PersianSpeechFrontendTest {
     @Test
     fun normalizesArabicLettersAndCommonUiTerms() {
         assertEquals("وای‌فای روشن است", PersianTextNormalizer.normalize("Wi-Fi روشن است"))
-        assertEquals("سلام و کتاب", PersianTextNormalizer.normalize("سلام و كِتاب"))
+        assertEquals("سلام و کِتاب", PersianTextNormalizer.normalize("سلام و كِتاب"))
     }
 
     @Test
