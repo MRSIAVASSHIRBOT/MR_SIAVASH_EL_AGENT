@@ -12,8 +12,6 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import java.util.Locale
 import kotlin.math.sqrt
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -62,13 +60,12 @@ class LocalVoiceController(
     private val onTranscript: (String) -> Unit,
     private val onFinished: () -> Unit,
     private val onPartialTranscript: (String) -> Unit = {}
-) : RecognitionListener, TextToSpeech.OnInitListener {
+) : RecognitionListener {
     private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = TextToSpeech(activity, this)
-    private var ttsReady = false
     @Volatile private var closed = false
     @Volatile private var cancelled = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val speechEngine = PersianOfflineSpeechEngine(activity.applicationContext, onStatus)
     private val recognizerTimeout = Runnable {
         if (!closed && !cancelled) {
             onStatus("زمان تشخیص گفتار به ۱۵ ثانیه رسید؛ ضبط متوقف شد.")
@@ -334,43 +331,14 @@ class LocalVoiceController(
         runCatching { recognizer?.cancel() }
     }
 
-    fun speak(message: String) {
-        val safeMessage = message.trim().take(1_800)
-        if (safeMessage.isBlank()) return
-        if (ttsReady && !closed) {
-            tts?.speak(safeMessage, TextToSpeech.QUEUE_FLUSH, null, "el-agent-local-reply")
-        } else {
-            onStatus("پاسخ آماده است، اما صدای فارسی روی این دستگاه در دسترس نیست: " + safeMessage.take(220))
-        }
-    }
-
-    override fun onInit(status: Int) {
-        if (closed || status != TextToSpeech.SUCCESS) return
-        val persianVoices = tts?.voices.orEmpty().filter {
-            it.locale.language == Locale("fa").language
-        }
-        val selectedVoice = persianVoices.firstOrNull { !it.isNetworkConnectionRequired }
-            ?: persianVoices.firstOrNull()
-        if (selectedVoice != null) {
-            tts?.voice = selectedVoice
-            tts?.setSpeechRate(0.94f)
-            ttsReady = true
-            if (selectedVoice.isNetworkConnectionRequired) {
-                onStatus("صدای فارسی آماده است؛ این صدای سیستم برای تولید گفتار ممکن است به اینترنت نیاز داشته باشد.")
-            }
-            return
-        }
-
-        val languageStatus = runCatching { tts?.setLanguage(Locale("fa", "IR")) }
-            .getOrNull() ?: TextToSpeech.LANG_MISSING_DATA
-        ttsReady = languageStatus >= TextToSpeech.LANG_AVAILABLE
-        if (ttsReady) {
-            tts?.setSpeechRate(0.94f)
-            onStatus("موتور گفتار فارسی دستگاه آماده شد.")
-        } else {
-            onStatus("صدای فارسی در موتور گفتار دستگاه نصب نیست؛ پاسخ‌ها فعلاً متنی نمایش داده می‌شوند.")
-        }
-    }
+    fun speak(message: String) = speechEngine.speak(message)
+    fun stopSpeaking() = speechEngine.stop()
+    fun pauseSpeaking() = speechEngine.pause()
+    fun resumeSpeaking() = speechEngine.resume()
+    fun setSpeechEnabled(enabled: Boolean) = speechEngine.setEnabled(enabled)
+    fun setSpeechSpeed(speed: Float) = speechEngine.setSpeed(speed)
+    fun setSpeechVolume(volume: Float) = speechEngine.setVolume(volume)
+    fun isSpeechEnabled(): Boolean = speechEngine.isEnabled()
 
     override fun onReadyForSpeech(params: android.os.Bundle?) = onStatus("میکروفون فعال است؛ فرمان را بگو.")
     override fun onBeginningOfSpeech() = onStatus("در حال شنیدن فرمان…")
@@ -411,10 +379,7 @@ class LocalVoiceController(
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null
-        runCatching { tts?.stop() }
-        runCatching { tts?.shutdown() }
-        tts = null
-        ttsReady = false
+        speechEngine.close()
         mainHandler.removeCallbacks(recognizerTimeout)
         whisperExecutor.shutdown()
     }
