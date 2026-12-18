@@ -254,8 +254,8 @@ The Android launcher name is **SIA**, with a custom multicolor adaptive icon.
 - Offline speech recognition is explicitly pinned to Persian (`fa`) to avoid short-utterance auto-language misclassification.
 - Offline Persian speech output remains bundled and enabled by default.
 - Say `سیا مرورگر را باز کن` to open the default browser, then `سیا گوگل را سرچ کن` to open Google.
-- Say `سیا صفحه را بخوان` to read text exposed by the active app's Android accessibility tree.
-- Page reading is owner-triggered, local-only, bounded to 6,000 characters, and excludes password and editable nodes. It is not uploaded to an AI provider or Hub. Some apps and pages may expose no readable accessibility text.
-- Accessibility access is optional and must be enabled by the device owner. Usage Access is a separate optional capability for local app-usage reports; denying it does not disable voice capture, Persian TTS, or page reading.
+- Say `سیا صفحه رو بخون` inside SIA's in-app browser to read the visible text of the current WebView page.
+- Page reading is owner-triggered and local-only. It reads visible page text from SIA's own WebView (up to 6,000 characters), does not read form-field values, and is not uploaded to an AI provider or Hub. External apps are not inspected.
+- Accessibility access is optional and used only for limited navigation controls; it is not required for in-app page reading. Usage Access is a separate optional capability for local app-usage reports; denying it does not disable voice capture, Persian TTS, or in-app page reading.
 - No always-on microphone or background page monitoring is added.
 
