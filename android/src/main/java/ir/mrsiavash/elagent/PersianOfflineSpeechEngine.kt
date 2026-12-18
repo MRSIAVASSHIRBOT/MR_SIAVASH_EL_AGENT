@@ -170,7 +170,7 @@ internal class PersianOfflineSpeechEngine(
         return directory
     }
 
-    private fun synthesize(text: String): FloatArray {
+    private fun synthesize(text: String): FloatArray = synchronized(modelLock) {
         ensureLoaded()
         val spans = LanguageSpanSplitter.split(text, defaultLang = LanguageSpanSplitter.Lang.FA)
         if (spans.isEmpty()) return FloatArray(0)
@@ -194,7 +194,7 @@ internal class PersianOfflineSpeechEngine(
         }
         if (parts.isEmpty()) return FloatArray(0)
         val total = parts.sumOf { it.size }
-        return FloatArray(total).also { result ->
+        FloatArray(total).also { result ->
             var offset = 0
             for (part in parts) {
                 part.copyInto(result, offset)
@@ -423,7 +423,7 @@ internal class PersianOfflineSpeechEngine(
         closed = true
         stop()
         worker.shutdownNow()
-        runCatching { worker.awaitTermination(2, TimeUnit.SECONDS) }
+        runCatching { worker.awaitTermination(5, TimeUnit.SECONDS) }
         synchronized(modelLock) {
             runCatching { g2pEncoder?.close() }
             runCatching { g2pDecoder?.close() }
