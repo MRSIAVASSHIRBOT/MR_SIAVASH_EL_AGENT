@@ -1,5 +1,7 @@
 package ir.mrsiavash.elagent
 
+// Adapted from mallahyari/tiny-ava (Apache-2.0); see THIRD_PARTY_NOTICES.md.
+
 /**
  * Splits mixed Persian + English TalkBack text (e.g. X/Twitter, WhatsApp, Android UI)
  * into clean monolingual spans and strips non-speech emojis/symbols cleanly.
