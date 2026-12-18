@@ -150,10 +150,10 @@ class MainActivity : Activity() {
                 val selected = buttonIndex == index
                 button.background = GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(if (selected) Color.rgb(54, 135, 123) else Color.rgb(26, 34, 49),
-                        if (selected) Color.rgb(37, 91, 92) else Color.rgb(20, 27, 40))
+                    intArrayOf(if (selected) Color.rgb(83, 112, 183) else Color.rgb(26, 34, 49),
+                        if (selected) Color.rgb(62, 72, 132) else Color.rgb(20, 27, 40))
                 ).apply { cornerRadius = (10 * resources.displayMetrics.density) }
-                button.setTextColor(if (selected) Color.rgb(225, 246, 242) else Color.rgb(155, 170, 190))
+                button.setTextColor(if (selected) Color.rgb(245, 248, 255) else Color.rgb(155, 170, 190))
                 button.elevation = (if (selected) 2 else 0) * resources.displayMetrics.density
             }
         }
@@ -218,6 +218,25 @@ class MainActivity : Activity() {
             })
         }
         homeContent.addView(heroCard, fieldParams())
+        val quickActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
+            val items = listOf(
+                "🕒 ساعت" to { processUserCommand("سیا ساعت چنده؟") },
+                "🔋 باتری" to { processUserCommand("شارژ باتری چقدره؟") },
+                "🔦 چراغ" to { processUserCommand("چراغ‌قوه رو روشن کن") },
+                "🧰 ابزارها" to { selectPage(2) }
+            )
+            items.forEach { (label, action) ->
+                addView(Button(this@MainActivity).apply {
+                    text = label
+                    textSize = 12f
+                    isAllCaps = false
+                    setOnClickListener { action() }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+        }
+        homeContent.addView(quickActions, fieldParams())
         root = settingsContent
         root.addView(TextView(this).apply {
             text = "تنظیمات دستیار"
@@ -296,13 +315,13 @@ class MainActivity : Activity() {
         }
         root.addView(speechActions, fieldParams())
         hubUrl = EditText(this).apply {
-            hint = "Hub HTTPS address (https://...)"
+            hint = "آدرس امن Hub (https://...)"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(142, 158, 180))
             setSingleLine(true)
         }
         pairingCode = EditText(this).apply {
-            hint = "One-time pairing code"
+            hint = "کد یک‌بارمصرف اتصال"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(142, 158, 180))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -311,13 +330,13 @@ class MainActivity : Activity() {
         root.addView(hubUrl, fieldParams())
         root.addView(pairingCode, fieldParams())
         root.addView(Button(this).apply {
-            text = "Pair with Hub"
+            text = "اتصال به Hub"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(89, 166, 230))
             setTextColor(Color.BLACK)
             setOnClickListener {
                 val url = hubUrl.text.toString()
                 val code = pairingCode.text.toString()
-                setBusy("Pairing…")
+                setBusy("در حال اتصال…")
                 executor.execute {
                     runCatching { HubClient(store).pair(url, code) }
                         .onSuccess { message -> runOnUiThread { pairingCode.text.clear(); setStatus(message); scheduleHeartbeat() } }
@@ -326,11 +345,11 @@ class MainActivity : Activity() {
             }
         }, buttonParams())
         root.addView(Button(this).apply {
-            text = "Send heartbeat now"
+            text = "بررسی اتصال"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(74, 145, 210))
             setTextColor(Color.BLACK)
             setOnClickListener {
-                setBusy("Contacting Hub…")
+                setBusy("در حال بررسی ارتباط…")
                 executor.execute {
                     runCatching { HubClient(store).heartbeat() }
                         .onSuccess { message -> runOnUiThread { setStatus(message) } }
@@ -339,7 +358,7 @@ class MainActivity : Activity() {
             }
         }, buttonParams())
         taskButton = Button(this).apply {
-            text = "Check Hub tasks"
+            text = "بررسی کارهای جدید"
             backgroundTintList = ColorStateList.valueOf(Color.rgb(27, 35, 50))
             setTextColor(Color.rgb(190, 160, 255))
             setOnClickListener {
@@ -474,9 +493,13 @@ class MainActivity : Activity() {
             textSize = 21f
             setTextColor(Color.rgb(190, 160, 255))
         }, fieldParams())
+        root.addView(TextView(this).apply { text = "دسترسی‌ها و حریم خصوصی"; textSize = 15f; setTextColor(Color.rgb(126, 190, 255)) }, fieldParams())
         addPermissionCenterControls(root)
+        root.addView(TextView(this).apply { text = "یادآورها"; textSize = 15f; setTextColor(Color.rgb(190, 160, 255)) }, fieldParams())
         addReminderControls(root)
+        root.addView(TextView(this).apply { text = "دوربین و تصویر"; textSize = 15f; setTextColor(Color.rgb(255, 190, 126)) }, fieldParams())
         addCameraControls(root)
+        root.addView(TextView(this).apply { text = "پخش و رسانه"; textSize = 15f; setTextColor(Color.rgb(67, 174, 193)) }, fieldParams())
         addMediaControls(root)
         root.addView(Button(this).apply {
             text = "مدل‌های آفلاین · Whisper و مدل‌های زبانی"
@@ -620,16 +643,16 @@ class MainActivity : Activity() {
                 HubCredentialLock.requestUnpair()
                 val unpairButton = view as Button
                 unpairButton.isEnabled = false
-                setBusy("Unpairing from Hub on this device…")
+                setBusy("در حال قطع اتصال…")
                 executor.execute {
                     val result = runCatching { HubClient(store).unpairLocally(requestAlreadyMarked = true) }
                     runOnUiThread {
                         unpairButton.isEnabled = true
                         result.onSuccess {
                             WorkManager.getInstance(this@MainActivity).cancelUniqueWork("el-agent-heartbeat")
-                            setStatus("Local credentials cleared. Revoke the device in Hub to fully disconnect.")
+                            setStatus("اطلاعات اتصال این دستگاه پاک شد. برای قطع کامل، دستگاه را از Hub نیز لغو کن.")
                         }.onFailure { error ->
-                            setStatus(error.message ?: "Local unpair failed; credentials were preserved.")
+                            setStatus(error.message ?: "قطع اتصال ناموفق بود؛ اطلاعات اتصال حفظ شد.")
                         }
                     }
                 }
@@ -655,7 +678,7 @@ class MainActivity : Activity() {
         speechSpeed.progress = ((voiceController.speechSpeed() - 0.75f) * 100f).toInt().coerceIn(0, 50)
         speechVolume.progress = (voiceController.speechVolume() * 100f).toInt().coerceIn(0, 100)
         if (HubClient(store).isPaired()) {
-            setStatus("Paired with Hub. Periodic heartbeat is scheduled.")
+            setStatus("دستگاه به Hub متصل است؛ بررسی دوره‌ای ارتباط فعال شد.")
             scheduleHeartbeat()
         }
         applyVisualRefresh(shell)
@@ -675,22 +698,27 @@ class MainActivity : Activity() {
                         val isPrimary = label.contains("🎙") || label == "ارسال" || label.contains("ساخت برنامه") ||
                             label.contains("تأیید و اجرای") || label.contains("اجرا") ||
                             label.contains("ذخیره امن") || label.contains("اتصال به Hub")
-                        val isDanger = label.contains("حذف کلید") || label.contains("Unpair")
+                        val isDanger = label.contains("حذف کلید") || label.contains("قطع اتصال")
                         val accent = when {
+                            label.contains("ساعت") -> Color.rgb(225, 143, 88)
+                            label.contains("باتری") -> Color.rgb(151, 112, 220)
+                            label.contains("چراغ") -> Color.rgb(67, 174, 193)
+                            label.contains("ابزار") -> Color.rgb(74, 145, 210)
                             label.contains("مدل") || label.contains("Whisper") -> Color.rgb(151, 112, 220)
                             label.contains("دوربین") || label.contains("عکس") -> Color.rgb(225, 143, 88)
                             label.contains("اتصال") || label.contains("Hub") -> Color.rgb(74, 145, 210)
                             label.contains("🎙") || label == "ارسال" -> Color.rgb(67, 174, 193)
                             else -> Color.rgb(91, 126, 190)
                         }
+                        val isQuickAccent = label.contains("ساعت") || label.contains("باتری") || label.contains("چراغ") || label.contains("ابزارها")
                         val top = when {
                             isDanger -> Color.rgb(100, 43, 54)
-                            isPrimary -> accent
+                            isPrimary || isQuickAccent -> accent
                             else -> Color.rgb(35, 43, 66)
                         }
                         val bottom = when {
                             isDanger -> Color.rgb(65, 34, 46)
-                            isPrimary -> Color.rgb(48, 82, 131)
+                            isPrimary || isQuickAccent -> Color.rgb(35, 55, 87)
                             else -> Color.rgb(25, 32, 50)
                         }
                         view.background = GradientDrawable(
