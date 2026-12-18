@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.content.ContentValues
+import android.content.ClipData
 import android.graphics.Color
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -15,6 +17,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import android.provider.MediaStore
 import android.provider.Settings
 import android.app.AppOpsManager
 import android.app.NotificationManager
@@ -43,6 +46,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
+    companion object {
+        private const val STATE_PENDING_PHOTO_URI = "pending_photo_uri"
+    }
+
     private val executor = Executors.newSingleThreadExecutor()
     private val plannerExecutor = Executors.newSingleThreadExecutor()
     private lateinit var store: SecureStore
@@ -65,6 +72,9 @@ class MainActivity : Activity() {
     private val postNotificationsRequest = 4108
     private val genericPermissionRequest = 4109
     private val reminderPermissionRequest = 4110
+    private val cameraStoragePermissionRequest = 4111
+    private val cameraCaptureRequest = 4112
+    private var pendingPhotoUri: Uri? = null
     private var pendingReminderDraft: ReminderDraft? = null
     private var pendingGenericPermissionLabel: String? = null
     private lateinit var accessStatusView: TextView
@@ -91,6 +101,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SecureStore(this)
+        pendingPhotoUri = savedInstanceState?.getString(STATE_PENDING_PHOTO_URI)?.let(Uri::parse)
         ReminderManager.ensureNotificationChannel(this)
         executionSession = runCatching {
             store.executionSnapshot()?.let { AgentPlanExecutionSession.restore(it) }
@@ -403,6 +414,7 @@ class MainActivity : Activity() {
         }, fieldParams())
         addPermissionCenterControls(root)
         addReminderControls(root)
+        addCameraControls(root)
         root.addView(Button(this).apply {
             text = "مدیریت مدل‌های آفلاین · Whisper و LLM"
             isAllCaps = false
@@ -968,6 +980,32 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == cameraCaptureRequest) {
+            val photoUri = pendingPhotoUri
+            pendingPhotoUri = null
+            if (photoUri == null) {
+                setStatus("شناسهٔ فایل عکس بازیابی نشد؛ نتیجهٔ دوربین نادیده گرفته شد.")
+                return
+            }
+            if (resultCode != RESULT_OK) {
+                contentResolver.delete(photoUri, null, null)
+                setStatus("گرفتن عکس لغو شد؛ فایل موقت پاک شد.")
+                voiceController.speak("گرفتن عکس لغو شد.")
+                return
+            }
+            val hasPhoto = runCatching {
+                contentResolver.openInputStream(photoUri)?.use { it.read() >= 0 } ?: false
+            }.getOrDefault(false)
+            if (!hasPhoto) {
+                contentResolver.delete(photoUri, null, null)
+                setStatus("برنامهٔ دوربین فایل عکس معتبری تحویل نداد؛ فایل ناقص پاک شد.")
+                voiceController.speak("ذخیرهٔ عکس ناموفق بود.")
+                return
+            }
+            setStatus("عکس در پوشهٔ Pictures/EL_AGENT ذخیره شد.")
+            voiceController.speak("عکس با موفقیت ذخیره شد.")
+            return
+        }
         if (requestCode == fatherContactRequest) {
             val selectedUri = if (resultCode == RESULT_OK) data?.data else null
             if (selectedUri == null) {
@@ -1178,6 +1216,15 @@ class MainActivity : Activity() {
             else setStatus("مجوز میکروفون داده نشد؛ قابلیت صوتی غیرفعال ماند.")
             return
         }
+        if (requestCode == cameraStoragePermissionRequest) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                launchPhotoCapture()
+            } else {
+                setStatus("مجوز ذخیره‌سازی داده نشد؛ دوربین اجرا نشد و هیچ عکسی ساخته نشد.")
+                voiceController.speak("مجوز ذخیره‌سازی داده نشد.")
+            }
+            return
+        }
         if (requestCode == reminderPermissionRequest) {
             val draft = pendingReminderDraft
             pendingReminderDraft = null
@@ -1289,6 +1336,11 @@ class MainActivity : Activity() {
             return
         }
 
+        if (alias == "capture_photo") {
+            requestPhotoCapture()
+            resetCommandButton()
+            return
+        }
         if (alias == "show_reminders") {
             showReminders()
             resetCommandButton()
@@ -1831,6 +1883,93 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun requestPhotoCapture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            AlertDialog.Builder(this)
+                .setTitle("اجازهٔ ذخیرهٔ عکس")
+                .setMessage(
+                    "در نسخهٔ قدیمی Android، ذخیرهٔ عکس در پوشهٔ تصاویر به مجوز ذخیره‌سازی نیاز دارد. " +
+                        "EL_AGENT خودش به دوربین دسترسی مستقیم نمی‌گیرد و فقط برنامهٔ دوربین Android را باز می‌کند."
+                )
+                .setNegativeButton("انصراف", null)
+                .setPositiveButton("ادامه و درخواست مجوز") { _, _ ->
+                    requestPermissions(
+                        arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                        cameraStoragePermissionRequest
+                    )
+                }
+                .show()
+            return
+        }
+        launchPhotoCapture()
+    }
+
+    private fun launchPhotoCapture() {
+        if (pendingPhotoUri != null) {
+            setStatus("یک درخواست دوربین هنوز باز است؛ ابتدا همان را کامل یا لغو کن.")
+            return
+        }
+        val displayName = "EL_AGENT_" +
+            SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".jpg"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/EL_AGENT"
+                )
+            }
+        }
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        if (uri == null) {
+            setStatus("فضای ذخیره‌سازی عکس در دسترس نیست.")
+            voiceController.speak("ساخت فایل عکس ناموفق بود.")
+            return
+        }
+
+        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            clipData = ClipData.newUri(contentResolver, "EL_AGENT photo output", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        if (cameraIntent.resolveActivity(packageManager) == null) {
+            contentResolver.delete(uri, null, null)
+            setStatus("برنامهٔ دوربین سازگار روی دستگاه پیدا نشد.")
+            voiceController.speak("برنامهٔ دوربین پیدا نشد.")
+            return
+        }
+
+        pendingPhotoUri = uri
+        try {
+            startActivityForResult(cameraIntent, cameraCaptureRequest)
+            setStatus("دوربین Android باز شد؛ پس از ثبت عکس، تصویر در پوشهٔ Pictures/EL_AGENT ذخیره می‌شود.")
+        } catch (error: Exception) {
+            pendingPhotoUri = null
+            contentResolver.delete(uri, null, null)
+            setStatus("بازکردن دوربین ناموفق بود: " + (error.message ?: "خطای Android"))
+        }
+    }
+
+    private fun addCameraControls(root: LinearLayout) {
+        root.addView(TextView(this).apply {
+            text = "دوربین و تصویر"
+            textSize = 17f
+            setTextColor(Color.rgb(112, 225, 195))
+        }, fieldParams())
+        root.addView(TextView(this).apply {
+            text = "فرمان «سیا، عکس بگیر» برنامهٔ دوربین رسمی Android را باز می‌کند. EL_AGENT از Camera API مستقیم استفاده نمی‌کند؛ عکس پس از تأیید و ثبت در دوربین، در پوشهٔ Pictures/EL_AGENT ذخیره می‌شود."
+            textSize = 12f
+            setTextColor(Color.rgb(172, 186, 202))
+        }, fieldParams())
+        root.addView(Button(this).apply {
+            text = "📷 گرفتن عکس با دوربین گوشی"
+            setOnClickListener { requestPhotoCapture() }
+        }, buttonParams())
+    }
+
     private fun addReminderControls(root: LinearLayout) {
         root.addView(TextView(this).apply {
             text = "یادآوری‌های محلی"
@@ -2349,6 +2488,11 @@ class MainActivity : Activity() {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "el-agent-heartbeat", ExistingPeriodicWorkPolicy.KEEP, request
         )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingPhotoUri?.toString()?.let { outState.putString(STATE_PENDING_PHOTO_URI, it) }
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {

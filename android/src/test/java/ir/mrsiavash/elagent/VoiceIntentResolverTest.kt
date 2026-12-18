@@ -111,6 +111,13 @@ class VoiceIntentResolverTest {
         assertEquals(null, VoiceIntentResolver.resolve("آمار استفاده از برنامه‌ها رو نشون بده"))
     }
 
+    @Test fun resolvesExplicitCameraCaptureOnlyWithWakeWord() {
+        assertEquals("capture_photo", VoiceIntentResolver.resolve("سیا، عکس بگیر"))
+        assertEquals("capture_photo", VoiceIntentResolver.resolve("سیا، یه عکس بنداز"))
+        assertEquals("capture_photo", VoiceIntentResolver.resolve("Sia, take a picture"))
+        assertEquals(null, VoiceIntentResolver.resolve("عکس بگیر"))
+    }
+
     @Test fun resolvesUsefulLocalDeviceQueries() {
         assertEquals("time", VoiceIntentResolver.resolve("سیا ساعت چنده"))
         assertEquals("date", VoiceIntentResolver.resolve("امروز چندمه"))

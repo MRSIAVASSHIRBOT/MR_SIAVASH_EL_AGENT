@@ -63,3 +63,11 @@ All sensitive previews are local-only. Any future capability that transmits cont
 ### Usage insights and Do Not Disturb
 - With owner-enabled Usage Access, EL_AGENT displays a local-only summary of app foreground time over the previous 24 hours (up to 12 apps). The report is not attached to AI requests and is not synced to Hub.
 - With owner-enabled Notification Policy Access, explicit voice or UI commands can set Android's interruption filter to NONE or ALL. Without this special access, EL_AGENT opens the official settings page and does not change DND.
+
+
+### Owner-triggered camera capture
+- The explicit wake-word command for taking a photo launches the system camera through ACTION_IMAGE_CAPTURE; EL_AGENT does not request the CAMERA runtime permission or access the camera sensor directly.
+- A MediaStore destination is created under Pictures/EL_AGENT and shared with the selected camera app through a scoped content-URI grant.
+- On Android 9 and earlier, legacy shared-storage permission is requested only when the owner invokes camera capture. Android 10+ uses scoped MediaStore insertion without broad storage access.
+- If the owner cancels, the camera app is unavailable, or no image bytes are returned, the temporary MediaStore row is deleted.
+- A successful camera result is verified for non-empty image content before EL_AGENT reports success.
