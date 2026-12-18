@@ -250,7 +250,7 @@ class MainActivity : Activity() {
         }
         root.addView(speechVoiceButton, buttonParams())
         root.addView(TextView(this).apply {
-            text = "موتور آفلاین Tiny-Ava · ساخته‌شده برای فارسی و انگلیسی. انتساب مدل: Mehdi Allahyari / OncillaAI."
+            text = "صدای فارسی و انگلیسی کاملاً آفلاین. Powered by tiny-ava (Mehdi Allahyari / OncillaAI)."
             textSize = 11f
             setTextColor(Color.rgb(165, 177, 201))
         }, fieldParams())
